@@ -1,0 +1,35 @@
+{
+  "name": "image-target-video-ar",
+  "version": "1.0.0",
+  "description": "Mobile WebAR image target demo with an auto-playing video overlay",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "dev:https": "vite --host 0.0.0.0 --mode https",
+    "start": "node server.js",
+    "setup": "bash scripts/setup.sh",
+    "pm2:start": "bash scripts/pm2-run.sh",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "compression": "^1.8.1",
+    "express": "^5.2.1",
+    "helmet": "^8.3.0",
+    "mind-ar": "^1.2.5",
+    "multer": "^2.2.0",
+    "three": "0.160.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.62.1",
+    "@vitejs/plugin-basic-ssl": "1.2.0",
+    "ffmpeg-static": "^5.3.0",
+    "vite": "5.4.19",
+    "vitest": "^4.1.10"
+  }
+}

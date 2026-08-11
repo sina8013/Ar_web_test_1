@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b0d12" />
+    <title>مدیریت تارگت‌های AR</title>
+  </head>
+  <body>
+    <main class="manager-shell">
+      <header class="manager-header">
+        <div><span class="manager-kicker">AR Studio</span><h1>مدیریت تارگت‌ها</h1><p>تصویر و ویدئو را اضافه کن؛ فایل رهگیری به‌صورت خودکار ساخته می‌شود.</p></div>
+        <a class="view-link" href="/">مشاهده AR ←</a>
+      </header>
+
+      <section class="create-card">
+        <div class="section-title"><span>۰۱</span><div><h2>ساخت تارگت جدید</h2><p>تصویری با جزئیات و کنتراست مناسب انتخاب کن.</p></div></div>
+        <form id="target-form">
+          <label class="name-field">نام تارگت<input id="target-name" name="name" maxlength="80" placeholder="مثلاً کارت تولد" required /></label>
+          <div class="drop-grid">
+            <label class="drop-zone" id="image-zone">
+              <input id="image-input" type="file" accept="image/jpeg,image/png,image/webp" required />
+              <span class="drop-icon">＋</span><strong>تصویر تارگت</strong><small>JPG، PNG یا WebP</small>
+              <img id="image-preview" alt="پیش‌نمایش تصویر" />
+            </label>
+            <label class="drop-zone" id="video-zone">
+              <input id="video-input" type="file" accept="video/mp4,video/webm,video/quicktime" required />
+              <span class="drop-icon">＋</span><strong>ویدئوی روی تارگت</strong><small>MP4، WebM یا MOV</small>
+              <video id="video-preview" muted playsinline></video>
+            </label>
+          </div>
+          <div class="progress-panel" id="progress-panel"><div><span id="progress-label">آماده‌سازی…</span><b id="progress-value">۰٪</b></div><div class="progress-track"><i id="progress-bar"></i></div></div>
+          <button class="build-button" id="build-button" type="submit"><span>ساخت و فعال‌کردن تارگت</span><b>⌁</b></button>
+        </form>
+      </section>
+
+      <section class="library-card">
+        <div class="section-title"><span>۰۲</span><div><h2>فایل‌های قبلی</h2><p id="target-count">در حال بارگذاری…</p></div></div>
+        <div class="target-list" id="target-list"></div>
+        <div class="empty-state" id="empty-state"><span>◇</span><h3>هنوز تارگتی ساخته نشده</h3><p>اولین تصویر و ویدئوی خودت را از بخش بالا اضافه کن.</p></div>
+      </section>
+    </main>
+    <div class="toast" id="toast" role="status"></div>
+    <script type="module" src="/src/manager.js"></script>
+  </body>
+</html>

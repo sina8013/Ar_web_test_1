@@ -1,0 +1,32 @@
+[
+  {
+    "id": "0b612d5d-b501-4169-9e0a-c6e6ca383611",
+    "name": "دافی",
+    "ratio": 1.4512471655328798,
+    "imageUrl": "/managed-targets/0b612d5d-b501-4169-9e0a-c6e6ca383611/target.jpg",
+    "videoUrl": "/managed-targets/0b612d5d-b501-4169-9e0a-c6e6ca383611/video.mp4",
+    "mindUrl": "/managed-targets/0b612d5d-b501-4169-9e0a-c6e6ca383611/target.mind",
+    "active": false,
+    "createdAt": "2026-08-11T21:13:33.954Z"
+  },
+  {
+    "id": "43b7f78d-44c0-4bf2-bdcd-7e9f98081b8d",
+    "name": "عروسی",
+    "ratio": 1.4382022471910112,
+    "imageUrl": "/managed-targets/43b7f78d-44c0-4bf2-bdcd-7e9f98081b8d/target.jpg",
+    "videoUrl": "/managed-targets/43b7f78d-44c0-4bf2-bdcd-7e9f98081b8d/video.mp4",
+    "mindUrl": "/managed-targets/43b7f78d-44c0-4bf2-bdcd-7e9f98081b8d/target.mind",
+    "active": true,
+    "createdAt": "2026-08-11T21:11:38.284Z"
+  },
+  {
+    "id": "initial-target",
+    "name": "تارگت اصلی",
+    "ratio": 1.2851405622,
+    "imageUrl": "/managed-targets/initial-target/target.jpg",
+    "videoUrl": "/managed-targets/initial-target/video.mp4",
+    "mindUrl": "/managed-targets/initial-target/target.mind",
+    "active": false,
+    "createdAt": "2026-08-12T00:00:00.000Z"
+  }
+]

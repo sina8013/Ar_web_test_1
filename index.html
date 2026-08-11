@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#090b0f" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>AR ویدئویی</title>
+  </head>
+  <body>
+    <main id="app">
+      <section class="welcome" id="welcome" aria-labelledby="welcome-title">
+        <div class="welcome__glow"></div>
+        <div class="welcome__content">
+          <span class="eyebrow">تجربه واقعیت افزوده</span>
+          <h1 id="welcome-title">تصویر را زنده کن</h1>
+          <p>دوربین را به سمت تصویر نمونه بگیر تا ویدئو دقیقاً روی آن پخش شود.</p>
+          <button class="primary-button" id="start-button" type="button">
+            <span>شروع تجربه</span>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
+          </button>
+          <p class="privacy"><span></span> تصویر دوربین ذخیره یا ارسال نمی‌شود</p>
+          <a class="manager-link" href="/manager.html">مدیریت تصویرها و ویدئوها</a>
+        </div>
+      </section>
+
+      <section class="ar-view" id="ar-view" aria-label="نمای دوربین واقعیت افزوده">
+        <div id="ar-container"></div>
+        <header class="topbar">
+          <div class="brand"><span class="brand__mark"></span><span>AR Studio</span></div>
+          <button class="icon-button" id="close-button" type="button" aria-label="بستن دوربین">
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </header>
+
+        <div class="scan-guide" id="scan-guide" aria-live="polite">
+          <div class="scan-frame"><i></i><i></i><i></i><i></i><span class="scan-line"></span></div>
+          <p id="status-text">تصویر هدف را داخل کادر قرار بده</p>
+        </div>
+
+        <aside class="found-card" id="found-card" aria-live="polite">
+          <span class="pulse"></span>
+          <div><strong>تصویر شناسایی شد</strong><small>ویدئو در حال پخش است</small></div>
+        </aside>
+
+        <div class="error-card" id="error-card" role="alert">
+          <strong>دوربین در دسترس نیست</strong>
+          <p id="error-text">اجازه دسترسی دوربین را فعال و دوباره تلاش کن.</p>
+          <button id="retry-button" type="button">تلاش دوباره</button>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
