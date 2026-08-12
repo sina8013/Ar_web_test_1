@@ -5,6 +5,7 @@ import multer from 'multer';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import https from 'node:https';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,6 +16,8 @@ const storageRoot = path.resolve(process.env.STORAGE_DIR || path.join(projectRoo
 const mediaRoot = path.join(storageRoot, 'managed-targets');
 const manifestPath = path.join(storageRoot, 'targets.json');
 const distRoot = path.join(projectRoot, 'dist');
+const sslKeyPath = process.env.SSL_KEY_PATH;
+const sslCertPath = process.env.SSL_CERT_PATH;
 
 if (!existsSync(path.join(distRoot, 'index.html'))) {
   console.error('Production build not found. Run: npm run build');
@@ -115,7 +118,15 @@ app.use((error, _request, response, _next) => {
   response.status(error instanceof multer.MulterError ? 400 : 500).json({ error: error.message || 'خطای داخلی سرور' });
 });
 
-const server = app.listen(port, host, () => console.log(`AR server listening on http://${host}:${port}`));
+const useHttps = Boolean(sslKeyPath && sslCertPath);
+if (useHttps && (!existsSync(sslKeyPath) || !existsSync(sslCertPath))) {
+  console.error('SSL_KEY_PATH or SSL_CERT_PATH does not exist.');
+  process.exit(1);
+}
+const server = useHttps
+  ? https.createServer({ key: await readFile(sslKeyPath), cert: await readFile(sslCertPath) }, app).listen(port, host)
+  : app.listen(port, host);
+server.on('listening', () => console.log(`AR server listening on ${useHttps ? 'https' : 'http'}://${host}:${port}`));
 const shutdown = (signal) => {
   console.log(`${signal} received; shutting down...`);
   server.close(() => process.exit(0));
