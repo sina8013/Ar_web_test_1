@@ -11,7 +11,7 @@ const mediaDirectory = path.join(root, 'public', 'managed-targets');
 const manifestPath = path.join(dataDirectory, 'targets.json');
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 100 * 1024 * 1024, files: 3 },
+  limits: { fileSize: 100 * 1024 * 1024, files: 4 },
 });
 
 const normalizePath = (value) => String(value || '').trim().replace(/^\/+|\/+$/g, '').toLowerCase();
@@ -25,12 +25,16 @@ const normalizeDisplay = (display = {}) => ({
   scale: clamp(display.scale, 0.8, 1.35, 1.045),
   feather: clamp(display.feather, 0, 0.2, 0.055),
 });
+const normalizeVideoMode = (value) => ['simple', 'chroma', 'alpha'].includes(value) ? value : 'simple';
+const normalizeChromaKey = (value) => /^#[0-9a-f]{6}$/i.test(String(value || '')) ? String(value).toLowerCase() : '#00ff00';
 const readTargets = async () => {
   try {
     return JSON.parse(await readFile(manifestPath, 'utf8')).map((target) => ({
       ...target,
       path: typeof target.path === 'string' ? target.path : '',
       display: normalizeDisplay(target.display),
+      videoMode: normalizeVideoMode(target.videoMode),
+      chromaKey: normalizeChromaKey(target.chromaKey),
     }));
   } catch { return []; }
 };
@@ -82,13 +86,20 @@ const attachApi = (app) => {
           : sendJson(response, 404, { error: 'تارگتی برای این Path پیدا نشد.' });
       }
       if (request.method === 'POST' && url.pathname === '/') {
-        return upload.fields([{ name: 'image', maxCount: 1 }, { name: 'video', maxCount: 1 }, { name: 'mind', maxCount: 1 }])(request, response, async (error) => {
+        return upload.fields([{ name: 'image', maxCount: 1 }, { name: 'video', maxCount: 1 }, { name: 'videoWebm', maxCount: 1 }, { name: 'videoMov', maxCount: 1 }, { name: 'mind', maxCount: 1 }])(request, response, async (error) => {
           if (error) return sendJson(response, 400, { error: error.message });
           try {
             const image = request.files?.image?.[0];
             const video = request.files?.video?.[0];
+            const videoWebm = request.files?.videoWebm?.[0];
+            const videoMov = request.files?.videoMov?.[0];
             const mind = request.files?.mind?.[0];
-            if (!image || !video || !mind) return sendJson(response, 400, { error: 'هر سه فایل عکس، ویدئو و mind لازم است.' });
+            const videoMode = normalizeVideoMode(request.body.videoMode);
+            if (!image || !mind) return sendJson(response, 400, { error: 'فایل عکس و mind لازم است.' });
+            if (videoMode !== 'alpha' && !video) return sendJson(response, 400, { error: 'فایل ویدئو لازم است.' });
+            if (videoMode === 'alpha' && (!videoWebm || !videoMov)) return sendJson(response, 400, { error: 'برای ویدئوی شفاف، هر دو فایل WebM و MOV لازم است.' });
+            if (videoMode === 'alpha' && path.extname(videoWebm.originalname).toLowerCase() !== '.webm') return sendJson(response, 400, { error: 'فایل Android باید WebM باشد.' });
+            if (videoMode === 'alpha' && path.extname(videoMov.originalname).toLowerCase() !== '.mov') return sendJson(response, 400, { error: 'فایل iOS باید MOV باشد.' });
             const targetPath = normalizePath(request.body.path);
             if (!isValidPath(targetPath)) return sendJson(response, 400, { error: 'Path باید ۲ تا ۶۴ کاراکتر انگلیسی، عدد، خط تیره یا زیرخط باشد.' });
             const currentTargets = await readTargets();
@@ -98,12 +109,12 @@ const attachApi = (app) => {
             const directory = path.join(mediaDirectory, targetId);
             await mkdir(directory, { recursive: true });
             const imageName = `target${extensionFor(image, '.jpg')}`;
-            const videoName = `video${extensionFor(video, '.mp4')}`;
-            await Promise.all([
-              writeFile(path.join(directory, imageName), image.buffer),
-              writeFile(path.join(directory, videoName), video.buffer),
-              writeFile(path.join(directory, 'target.mind'), mind.buffer),
-            ]);
+            const videoName = video ? `video${extensionFor(video, '.mp4')}` : null;
+            const writes = [writeFile(path.join(directory, imageName), image.buffer), writeFile(path.join(directory, 'target.mind'), mind.buffer)];
+            if (video) writes.push(writeFile(path.join(directory, videoName), video.buffer));
+            if (videoWebm) writes.push(writeFile(path.join(directory, 'video-alpha.webm'), videoWebm.buffer));
+            if (videoMov) writes.push(writeFile(path.join(directory, 'video-alpha.mov'), videoMov.buffer));
+            await Promise.all(writes);
             const targets = currentTargets.map((target) => ({ ...target, active: false }));
             const target = {
               id: targetId,
@@ -111,8 +122,12 @@ const attachApi = (app) => {
               ratio: Number(request.body.ratio) || 1,
               path: targetPath,
               display: normalizeDisplay(),
+              videoMode,
+              chromaKey: normalizeChromaKey(request.body.chromaKey),
               imageUrl: `/managed-targets/${targetId}/${imageName}`,
-              videoUrl: `/managed-targets/${targetId}/${videoName}`,
+              videoUrl: videoName ? `/managed-targets/${targetId}/${videoName}` : null,
+              webmUrl: videoWebm ? `/managed-targets/${targetId}/video-alpha.webm` : null,
+              movUrl: videoMov ? `/managed-targets/${targetId}/video-alpha.mov` : null,
               mindUrl: `/managed-targets/${targetId}/target.mind`,
               active: true,
               createdAt: new Date().toISOString(),

@@ -20,6 +20,13 @@
             <label class="name-field">نام تارگت<input id="target-name" name="name" maxlength="80" placeholder="مثلاً کارت تولد" required /></label>
             <label class="name-field">Path یکتا<div class="path-input"><span>/ar/</span><input id="target-path" name="path" dir="ltr" maxlength="64" pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{1,63}" placeholder="birthday-card" required /></div><small>فقط حروف انگلیسی، عدد، - و _</small></label>
           </div>
+          <fieldset class="video-mode-picker">
+            <legend>نوع ویدئو</legend>
+            <label><input type="radio" name="videoMode" value="simple" checked /><span><strong>ویدئوی ساده</strong><small>MP4، WebM یا MOV معمولی</small></span></label>
+            <label><input type="radio" name="videoMode" value="chroma" /><span><strong>ویدئوی کروماکی</strong><small>حذف یک رنگ با Shader</small></span></label>
+            <label><input type="radio" name="videoMode" value="alpha" /><span><strong>ویدئوی شفاف WebM/MOV</strong><small>هر دو فایل اجباری</small></span></label>
+          </fieldset>
+          <label class="chroma-field" id="chroma-field" hidden>رنگی که باید حذف شود<input id="chroma-key" type="color" value="#00ff00" /><output id="chroma-value">#00ff00</output></label>
           <div class="drop-grid">
             <label class="drop-zone" id="image-zone">
               <input id="image-input" type="file" accept="image/jpeg,image/png,image/webp" required />
@@ -30,6 +37,16 @@
               <input id="video-input" type="file" accept="video/mp4,video/webm,video/quicktime" required />
               <span class="drop-icon">＋</span><strong>ویدئوی روی تارگت</strong><small>MP4، WebM یا MOV</small>
               <video id="video-preview" muted playsinline></video>
+            </label>
+            <label class="drop-zone" id="webm-zone" hidden>
+              <input id="webm-input" type="file" accept="video/webm,.webm" />
+              <span class="drop-icon">W</span><strong>نسخه WebM شفاف</strong><small>برای Android و Chrome</small>
+              <video id="webm-preview" muted playsinline></video>
+            </label>
+            <label class="drop-zone" id="mov-zone" hidden>
+              <input id="mov-input" type="file" accept="video/quicktime,.mov" />
+              <span class="drop-icon">M</span><strong>نسخه MOV شفاف</strong><small>HEVC Alpha برای iPhone و Safari</small>
+              <video id="mov-preview" muted playsinline></video>
             </label>
           </div>
           <div class="progress-panel" id="progress-panel"><div><span id="progress-label">آماده‌سازی…</span><b id="progress-value">۰٪</b></div><div class="progress-track"><i id="progress-bar"></i></div></div>

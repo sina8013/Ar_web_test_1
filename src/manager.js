@@ -4,7 +4,9 @@ import QRCode from 'qrcode';
 const $ = (selector) => document.querySelector(selector);
 const elements = {
   form: $('#target-form'), name: $('#target-name'), path: $('#target-path'), image: $('#image-input'), video: $('#video-input'),
-  imagePreview: $('#image-preview'), videoPreview: $('#video-preview'), build: $('#build-button'),
+  webm: $('#webm-input'), mov: $('#mov-input'), imagePreview: $('#image-preview'), videoPreview: $('#video-preview'),
+  webmPreview: $('#webm-preview'), movPreview: $('#mov-preview'), videoZone: $('#video-zone'), webmZone: $('#webm-zone'), movZone: $('#mov-zone'),
+  chromaField: $('#chroma-field'), chromaKey: $('#chroma-key'), chromaValue: $('#chroma-value'), build: $('#build-button'),
   progress: $('#progress-panel'), progressLabel: $('#progress-label'), progressValue: $('#progress-value'),
   progressBar: $('#progress-bar'), list: $('#target-list'), empty: $('#empty-state'), count: $('#target-count'), toast: $('#toast'),
   qrDialog: $('#qr-dialog'), qrCanvas: $('#qr-canvas'), qrTitle: $('#qr-title'), qrUrl: $('#qr-url'), qrClose: $('#qr-close'), qrDownload: $('#qr-download'),
@@ -58,6 +60,24 @@ const previewFile = (input, preview) => {
 };
 elements.image.addEventListener('change', () => previewFile(elements.image, elements.imagePreview));
 elements.video.addEventListener('change', () => previewFile(elements.video, elements.videoPreview));
+elements.webm.addEventListener('change', () => previewFile(elements.webm, elements.webmPreview));
+elements.mov.addEventListener('change', () => previewFile(elements.mov, elements.movPreview));
+elements.chromaKey.addEventListener('input', () => { elements.chromaValue.textContent = elements.chromaKey.value; });
+
+const selectedVideoMode = () => elements.form.elements.videoMode.value;
+const updateVideoMode = () => {
+  const mode = selectedVideoMode();
+  const alpha = mode === 'alpha';
+  elements.videoZone.hidden = alpha;
+  elements.webmZone.hidden = !alpha;
+  elements.movZone.hidden = !alpha;
+  elements.chromaField.hidden = mode !== 'chroma';
+  elements.video.required = !alpha;
+  elements.webm.required = alpha;
+  elements.mov.required = alpha;
+};
+elements.form.querySelectorAll('[name="videoMode"]').forEach((input) => input.addEventListener('change', updateVideoMode));
+updateVideoMode();
 
 const imageFromFile = async (file) => {
   const image = new Image();
@@ -84,7 +104,12 @@ elements.form.addEventListener('submit', async (event) => {
   event.preventDefault();
   const image = elements.image.files[0];
   const video = elements.video.files[0];
-  if (!image || !video) return showToast('عکس و ویدئو را انتخاب کن.', true);
+  const videoMode = selectedVideoMode();
+  const videoWebm = elements.webm.files[0];
+  const videoMov = elements.mov.files[0];
+  if (!image) return showToast('تصویر تارگت را انتخاب کن.', true);
+  if (videoMode !== 'alpha' && !video) return showToast('فایل ویدئو را انتخاب کن.', true);
+  if (videoMode === 'alpha' && (!videoWebm || !videoMov)) return showToast('هر دو فایل WebM و MOV را انتخاب کن.', true);
   elements.build.disabled = true;
   try {
     const compiled = await compileMind(image);
@@ -92,15 +117,20 @@ elements.form.addEventListener('submit', async (event) => {
     const form = new FormData();
     form.append('name', elements.name.value.trim());
     form.append('path', elements.path.value.trim().toLowerCase());
+    form.append('videoMode', videoMode);
+    form.append('chromaKey', elements.chromaKey.value);
     form.append('ratio', String(compiled.ratio));
     form.append('image', image);
-    form.append('video', video);
+    if (video) form.append('video', video);
+    if (videoWebm) form.append('videoWebm', videoWebm);
+    if (videoMov) form.append('videoMov', videoMov);
     form.append('mind', compiled.blob, 'target.mind');
     await request('/api/targets/', { method: 'POST', body: form });
     setProgress(100, 'تارگت با موفقیت ساخته شد');
     showToast('تارگت جدید ساخته و فعال شد.');
     elements.form.reset();
-    [elements.imagePreview, elements.videoPreview].forEach((preview) => preview.parentElement.classList.remove('has-preview'));
+    [elements.imagePreview, elements.videoPreview, elements.webmPreview, elements.movPreview].forEach((preview) => preview.parentElement.classList.remove('has-preview'));
+    updateVideoMode();
     await loadTargets();
   } catch (error) {
     showToast(error.message || 'ساخت تارگت انجام نشد.', true);
@@ -119,7 +149,8 @@ const createTargetCard = (target) => {
   const title = document.createElement('strong');
   title.textContent = target.name;
   const meta = document.createElement('small');
-  meta.textContent = `${new Date(target.createdAt).toLocaleDateString('fa-IR')} · نسبت ${target.ratio.toFixed(2)}`;
+  const modeNames = { simple: 'ساده', chroma: `کروماکی ${target.chromaKey || '#00ff00'}`, alpha: 'Alpha دوفرمتی' };
+  meta.textContent = `${new Date(target.createdAt).toLocaleDateString('fa-IR')} · نسبت ${target.ratio.toFixed(2)} · ${modeNames[target.videoMode || 'simple']}`;
   info.append(title, meta);
   if (target.active) { const badge = document.createElement('em'); badge.textContent = 'فعال'; info.append(badge); }
   const pathEditor = document.createElement('div');

@@ -3,14 +3,20 @@ import { MindARThree } from 'mind-ar/dist/mindar-image-three.prod.js';
 
 const DEFAULT_TARGET_RATIO = 1280 / 996;
 const DEFAULT_DISPLAY = { opacity: 1, scale: 1.045, feather: 0.055 };
+const colorFromHex = (hex) => {
+  const value = Number.parseInt(String(hex).replace('#', ''), 16);
+  return new THREE.Vector3(((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255);
+};
 
 export class ARExperience {
-  constructor({ container, videoSrc, targetSrc, targetRatio = DEFAULT_TARGET_RATIO, display = DEFAULT_DISPLAY, cameraStream = null, onFound, onLost, onError }) {
+  constructor({ container, videoSrc, targetSrc, targetRatio = DEFAULT_TARGET_RATIO, display = DEFAULT_DISPLAY, videoMode = 'simple', chromaKey = '#00ff00', cameraStream = null, onFound, onLost, onError }) {
     this.container = container;
     this.videoSrc = videoSrc;
     this.targetSrc = targetSrc;
     this.targetRatio = targetRatio;
     this.display = { ...DEFAULT_DISPLAY, ...display };
+    this.videoMode = videoMode;
+    this.chromaKey = chromaKey;
     this.cameraStream = cameraStream;
     this.onFound = onFound;
     this.onLost = onLost;
@@ -78,6 +84,8 @@ export class ARExperience {
         texel: { value: new THREE.Vector2(1 / (this.video.videoWidth || 720), 1 / (this.video.videoHeight || 720)) },
         videoOpacity: { value: this.display.opacity },
         edgeFeather: { value: this.display.feather },
+        useChroma: { value: this.videoMode === 'chroma' ? 1 : 0 },
+        chromaColor: { value: colorFromHex(this.chromaKey) },
       },
       vertexShader: `
         varying vec2 videoUv;
@@ -91,6 +99,8 @@ export class ARExperience {
         uniform vec2 texel;
         uniform float videoOpacity;
         uniform float edgeFeather;
+        uniform float useChroma;
+        uniform vec3 chromaColor;
         varying vec2 videoUv;
 
         void main() {
@@ -112,7 +122,9 @@ export class ARExperience {
 
           // A wide feather hides the hard rectangular seam against the real card.
           float featherAlpha = edgeFeather < 0.001 ? 1.0 : smoothstep(0.0, edgeFeather, edge);
-          color.a *= featherAlpha * videoOpacity;
+          float chromaDistance = distance(color.rgb, chromaColor);
+          float chromaAlpha = mix(1.0, smoothstep(0.08, 0.28, chromaDistance), useChroma);
+          color.a *= featherAlpha * videoOpacity * chromaAlpha;
           gl_FragColor = color;
         }
       `,

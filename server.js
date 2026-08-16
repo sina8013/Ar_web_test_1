@@ -48,10 +48,14 @@ const normalizeDisplay = (display = {}) => ({
   scale: clamp(display.scale, 0.8, 1.35, 1.045),
   feather: clamp(display.feather, 0, 0.2, 0.055),
 });
+const normalizeVideoMode = (value) => ['simple', 'chroma', 'alpha'].includes(value) ? value : 'simple';
+const normalizeChromaKey = (value) => /^#[0-9a-f]{6}$/i.test(String(value || '')) ? String(value).toLowerCase() : '#00ff00';
 const readTargets = async () => JSON.parse(await readFile(manifestPath, 'utf8')).map((target) => ({
   ...target,
   path: typeof target.path === 'string' ? target.path : '',
   display: normalizeDisplay(target.display),
+  videoMode: normalizeVideoMode(target.videoMode),
+  chromaKey: normalizeChromaKey(target.chromaKey),
 }));
 const saveTargets = async (targets) => {
   const temporary = `${manifestPath}.tmp`;
@@ -63,7 +67,7 @@ const extensionFor = (file, fallback) => {
   return /^\.[a-z0-9]{2,5}$/.test(extension) ? extension : fallback;
 };
 const upload = multer({
-  storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024, files: 3 },
+  storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024, files: 4 },
   fileFilter: (_request, file, callback) => {
     const allowed = file.fieldname === 'mind' || file.mimetype.startsWith('image/') || file.mimetype.startsWith('video/');
     callback(allowed ? null : new Error('نوع فایل پشتیبانی نمی‌شود.'), allowed);
@@ -100,21 +104,32 @@ app.get('/api/targets/path/:path', async (request, response, next) => {
     response.json(target);
   } catch (error) { next(error); }
 });
-app.post('/api/targets', upload.fields([{ name: 'image', maxCount: 1 }, { name: 'video', maxCount: 1 }, { name: 'mind', maxCount: 1 }]), async (request, response, next) => {
+app.post('/api/targets', upload.fields([{ name: 'image', maxCount: 1 }, { name: 'video', maxCount: 1 }, { name: 'videoWebm', maxCount: 1 }, { name: 'videoMov', maxCount: 1 }, { name: 'mind', maxCount: 1 }]), async (request, response, next) => {
   try {
-    const image = request.files?.image?.[0]; const video = request.files?.video?.[0]; const mind = request.files?.mind?.[0];
-    if (!image || !video || !mind) return response.status(400).json({ error: 'هر سه فایل عکس، ویدئو و mind لازم است.' });
+    const image = request.files?.image?.[0]; const video = request.files?.video?.[0]; const videoWebm = request.files?.videoWebm?.[0]; const videoMov = request.files?.videoMov?.[0]; const mind = request.files?.mind?.[0];
+    const videoMode = normalizeVideoMode(request.body.videoMode);
+    if (!image || !mind) return response.status(400).json({ error: 'فایل عکس و mind لازم است.' });
+    if (videoMode !== 'alpha' && !video) return response.status(400).json({ error: 'فایل ویدئو لازم است.' });
+    if (videoMode === 'alpha' && (!videoWebm || !videoMov)) return response.status(400).json({ error: 'برای ویدئوی شفاف، هر دو فایل WebM و MOV لازم است.' });
+    if (videoMode === 'alpha' && path.extname(videoWebm.originalname).toLowerCase() !== '.webm') return response.status(400).json({ error: 'فایل Android باید WebM باشد.' });
+    if (videoMode === 'alpha' && path.extname(videoMov.originalname).toLowerCase() !== '.mov') return response.status(400).json({ error: 'فایل iOS باید MOV باشد.' });
     const targetPath = normalizePath(request.body.path);
     if (!isValidPath(targetPath)) return response.status(400).json({ error: 'Path باید ۲ تا ۶۴ کاراکتر انگلیسی، عدد، خط تیره یا زیرخط باشد.' });
     const currentTargets = await readTargets();
     if (currentTargets.some((target) => target.path === targetPath)) return response.status(409).json({ error: 'این Path قبلاً استفاده شده است.' });
     const id = randomUUID(); const directory = path.join(mediaRoot, id);
-    const imageName = `target${extensionFor(image, '.jpg')}`; const videoName = `video${extensionFor(video, '.mp4')}`;
+    const imageName = `target${extensionFor(image, '.jpg')}`; const videoName = video ? `video${extensionFor(video, '.mp4')}` : null;
     await mkdir(directory, { recursive: true });
-    await Promise.all([writeFile(path.join(directory, imageName), image.buffer), writeFile(path.join(directory, videoName), video.buffer), writeFile(path.join(directory, 'target.mind'), mind.buffer)]);
+    const writes = [writeFile(path.join(directory, imageName), image.buffer), writeFile(path.join(directory, 'target.mind'), mind.buffer)];
+    if (video) writes.push(writeFile(path.join(directory, videoName), video.buffer));
+    if (videoWebm) writes.push(writeFile(path.join(directory, 'video-alpha.webm'), videoWebm.buffer));
+    if (videoMov) writes.push(writeFile(path.join(directory, 'video-alpha.mov'), videoMov.buffer));
+    await Promise.all(writes);
     const targets = currentTargets.map((target) => ({ ...target, active: false }));
     const target = { id, name: String(request.body.name || image.originalname).slice(0, 80), ratio: Number(request.body.ratio) || 1,
-      path: targetPath, display: normalizeDisplay(), imageUrl: `/managed-targets/${id}/${imageName}`, videoUrl: `/managed-targets/${id}/${videoName}`, mindUrl: `/managed-targets/${id}/target.mind`, active: true, createdAt: new Date().toISOString() };
+      path: targetPath, display: normalizeDisplay(), videoMode, chromaKey: normalizeChromaKey(request.body.chromaKey), imageUrl: `/managed-targets/${id}/${imageName}`,
+      videoUrl: videoName ? `/managed-targets/${id}/${videoName}` : null, webmUrl: videoWebm ? `/managed-targets/${id}/video-alpha.webm` : null,
+      movUrl: videoMov ? `/managed-targets/${id}/video-alpha.mov` : null, mindUrl: `/managed-targets/${id}/target.mind`, active: true, createdAt: new Date().toISOString() };
     targets.unshift(target); await saveTargets(targets); response.status(201).json(target);
   } catch (error) { next(error); }
 });

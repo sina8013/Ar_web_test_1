@@ -45,6 +45,13 @@ const prepareCamera = () => {
     video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } },
   });
 };
+const selectVideoUrl = (target) => {
+  if (target?.videoMode !== 'alpha') return target?.videoUrl || '/assets/videos/target-video.mp4';
+  const userAgent = navigator.userAgent;
+  const isAppleMobile = /iPad|iPhone|iPod/.test(userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isSafari = /Safari/.test(userAgent) && !/Chrome|Chromium|Android/.test(userAgent);
+  return (isAppleMobile || isSafari ? target.movUrl : target.webmUrl) || target.webmUrl || target.movUrl;
+};
 
 const prepareExperience = () => {
   if (experiencePromise) return experiencePromise;
@@ -60,7 +67,9 @@ const prepareExperience = () => {
     experience = new ARExperience({
       container: elements.container,
       targetSrc: target?.mindUrl || '/assets/targets/portrait.mind',
-      videoSrc: target?.videoUrl || '/assets/videos/target-video.mp4',
+      videoSrc: selectVideoUrl(target),
+      videoMode: target?.videoMode || 'simple',
+      chromaKey: target?.chromaKey || '#00ff00',
       targetRatio: target?.ratio,
       display: target?.display,
       cameraStream,
