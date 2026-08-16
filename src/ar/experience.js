@@ -2,14 +2,16 @@ import * as THREE from 'three';
 import { MindARThree } from 'mind-ar/dist/mindar-image-three.prod.js';
 
 const DEFAULT_TARGET_RATIO = 1280 / 996;
-const VIDEO_OVERSCAN = 1.045;
+const DEFAULT_DISPLAY = { opacity: 1, scale: 1.045, feather: 0.055 };
 
 export class ARExperience {
-  constructor({ container, videoSrc, targetSrc, targetRatio = DEFAULT_TARGET_RATIO, onFound, onLost, onError }) {
+  constructor({ container, videoSrc, targetSrc, targetRatio = DEFAULT_TARGET_RATIO, display = DEFAULT_DISPLAY, cameraStream = null, onFound, onLost, onError }) {
     this.container = container;
     this.videoSrc = videoSrc;
     this.targetSrc = targetSrc;
     this.targetRatio = targetRatio;
+    this.display = { ...DEFAULT_DISPLAY, ...display };
+    this.cameraStream = cameraStream;
     this.onFound = onFound;
     this.onLost = onLost;
     this.onError = onError;
@@ -40,19 +42,42 @@ export class ARExperience {
       filterMinCF: 0.0005,
       filterBeta: 0.002,
     });
+    if (this.cameraStream?.active) {
+      this.mindar._startVideo = () => new Promise((resolve) => {
+        const cameraVideo = document.createElement('video');
+        cameraVideo.setAttribute('autoplay', '');
+        cameraVideo.setAttribute('muted', '');
+        cameraVideo.setAttribute('playsinline', '');
+        cameraVideo.style.cssText = 'position:absolute;top:0;left:0;z-index:-2';
+        cameraVideo.srcObject = this.cameraStream;
+        this.mindar.video = cameraVideo;
+        this.container.appendChild(cameraVideo);
+        const ready = () => {
+          cameraVideo.width = cameraVideo.videoWidth;
+          cameraVideo.height = cameraVideo.videoHeight;
+          resolve();
+        };
+        if (cameraVideo.readyState >= 1) ready();
+        else cameraVideo.addEventListener('loadedmetadata', ready, { once: true });
+        cameraVideo.play().catch(() => undefined);
+      });
+    }
 
     const { renderer, scene, camera } = this.mindar;
     const anchor = this.mindar.addAnchor(0);
+    this.anchor = anchor;
     const texture = new THREE.VideoTexture(this.video);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.minFilter = THREE.LinearFilter;
     texture.magFilter = THREE.LinearFilter;
 
-    const geometry = new THREE.PlaneGeometry(VIDEO_OVERSCAN, this.targetRatio * VIDEO_OVERSCAN);
+    const geometry = new THREE.PlaneGeometry(this.display.scale, this.targetRatio * this.display.scale);
     const material = new THREE.ShaderMaterial({
       uniforms: {
         videoMap: { value: texture },
         texel: { value: new THREE.Vector2(1 / (this.video.videoWidth || 720), 1 / (this.video.videoHeight || 720)) },
+        videoOpacity: { value: this.display.opacity },
+        edgeFeather: { value: this.display.feather },
       },
       vertexShader: `
         varying vec2 videoUv;
@@ -64,6 +89,8 @@ export class ARExperience {
       fragmentShader: `
         uniform sampler2D videoMap;
         uniform vec2 texel;
+        uniform float videoOpacity;
+        uniform float edgeFeather;
         varying vec2 videoUv;
 
         void main() {
@@ -84,7 +111,8 @@ export class ARExperience {
           color += texture2D(videoMap, uv + vec2(-spread.x, spread.y)) * 0.06;
 
           // A wide feather hides the hard rectangular seam against the real card.
-          color.a *= smoothstep(0.0, 0.055, edge);
+          float featherAlpha = edgeFeather < 0.001 ? 1.0 : smoothstep(0.0, edgeFeather, edge);
+          color.a *= featherAlpha * videoOpacity;
           gl_FragColor = color;
         }
       `,
@@ -128,6 +156,16 @@ export class ARExperience {
   stop() {
     if (this.mindar && this.running) this.mindar.stop();
     this.dispose();
+  }
+
+  async unlockPlayback() {
+    if (!this.video) return;
+    try {
+      await this.video.play();
+      if (!this.anchor?.visible) setTimeout(() => {
+        if (!this.anchor?.visible) this.video.pause();
+      }, 80);
+    } catch { /* The video remains muted and will retry when the target is found. */ }
   }
 
   dispose() {

@@ -1,12 +1,32 @@
 import './manager.css';
+import QRCode from 'qrcode';
 
 const $ = (selector) => document.querySelector(selector);
 const elements = {
-  form: $('#target-form'), name: $('#target-name'), image: $('#image-input'), video: $('#video-input'),
+  form: $('#target-form'), name: $('#target-name'), path: $('#target-path'), image: $('#image-input'), video: $('#video-input'),
   imagePreview: $('#image-preview'), videoPreview: $('#video-preview'), build: $('#build-button'),
   progress: $('#progress-panel'), progressLabel: $('#progress-label'), progressValue: $('#progress-value'),
   progressBar: $('#progress-bar'), list: $('#target-list'), empty: $('#empty-state'), count: $('#target-count'), toast: $('#toast'),
+  qrDialog: $('#qr-dialog'), qrCanvas: $('#qr-canvas'), qrTitle: $('#qr-title'), qrUrl: $('#qr-url'), qrClose: $('#qr-close'), qrDownload: $('#qr-download'),
 };
+
+let currentQrUrl = '';
+const showQr = async (target) => {
+  if (!target.path) return showToast('اول برای این تارگت Path ذخیره کن.', true);
+  currentQrUrl = `${window.location.origin}/ar/${encodeURIComponent(target.path)}`;
+  elements.qrTitle.textContent = `QR ${target.name}`;
+  elements.qrUrl.textContent = currentQrUrl;
+  await QRCode.toCanvas(elements.qrCanvas, currentQrUrl, { width: 320, margin: 2, errorCorrectionLevel: 'H', color: { dark: '#0b0d12', light: '#ffffff' } });
+  elements.qrDialog.showModal();
+};
+elements.qrClose.addEventListener('click', () => elements.qrDialog.close());
+elements.qrDialog.addEventListener('click', (event) => { if (event.target === elements.qrDialog) elements.qrDialog.close(); });
+elements.qrDownload.addEventListener('click', () => {
+  const link = document.createElement('a');
+  link.download = `ar-qr-${currentQrUrl.split('/').pop() || 'target'}.png`;
+  link.href = elements.qrCanvas.toDataURL('image/png');
+  link.click();
+});
 
 const showToast = (message, error = false) => {
   elements.toast.textContent = message;
@@ -71,6 +91,7 @@ elements.form.addEventListener('submit', async (event) => {
     setProgress(94, 'در حال ذخیره عکس، ویدئو و Mind…');
     const form = new FormData();
     form.append('name', elements.name.value.trim());
+    form.append('path', elements.path.value.trim().toLowerCase());
     form.append('ratio', String(compiled.ratio));
     form.append('image', image);
     form.append('video', video);
@@ -101,8 +122,53 @@ const createTargetCard = (target) => {
   meta.textContent = `${new Date(target.createdAt).toLocaleDateString('fa-IR')} · نسبت ${target.ratio.toFixed(2)}`;
   info.append(title, meta);
   if (target.active) { const badge = document.createElement('em'); badge.textContent = 'فعال'; info.append(badge); }
+  const pathEditor = document.createElement('div');
+  pathEditor.className = 'target-path-editor';
+  const prefix = document.createElement('span');
+  prefix.textContent = '/ar/';
+  const pathInput = document.createElement('input');
+  pathInput.dir = 'ltr';
+  pathInput.value = target.path || '';
+  pathInput.placeholder = 'path خالی است';
+  pathInput.maxLength = 64;
+  const savePath = document.createElement('button');
+  savePath.type = 'button';
+  savePath.textContent = 'ذخیره Path';
+  const openPath = document.createElement('a');
+  openPath.textContent = 'بازکردن';
+  openPath.target = '_blank';
+  openPath.rel = 'noopener';
+  const updateOpenLink = () => {
+    const value = pathInput.value.trim().toLowerCase();
+    openPath.href = value ? `/ar/${encodeURIComponent(value)}` : '#';
+    openPath.hidden = !value;
+  };
+  let qrButton;
+  updateOpenLink();
+  savePath.addEventListener('click', async () => {
+    try {
+      const updated = await request(`/api/targets/${target.id}/path`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: pathInput.value }),
+      });
+      pathInput.value = updated.path;
+      target.path = updated.path;
+      if (qrButton) qrButton.disabled = !updated.path;
+      updateOpenLink();
+      showToast(updated.path ? 'Path یکتا ذخیره شد.' : 'Path تارگت خالی شد.');
+    } catch (error) { showToast(error.message, true); }
+  });
+  pathInput.addEventListener('input', updateOpenLink);
+  pathEditor.append(prefix, pathInput, savePath, openPath);
   const actions = document.createElement('div');
   actions.className = 'target-actions';
+  qrButton = document.createElement('button');
+  qrButton.type = 'button';
+  qrButton.textContent = 'QR و دانلود';
+  qrButton.disabled = !target.path;
+  qrButton.addEventListener('click', () => showQr({ ...target, path: pathInput.value.trim().toLowerCase() }));
+  actions.append(qrButton);
   if (!target.active) {
     const activate = document.createElement('button');
     activate.textContent = 'فعال‌کردن';
@@ -123,7 +189,43 @@ const createTargetCard = (target) => {
     loadTargets();
   });
   actions.append(remove);
-  card.append(preview, info, actions);
+  const settings = document.createElement('details');
+  settings.className = 'target-display-settings';
+  const summary = document.createElement('summary');
+  summary.textContent = 'تنظیم نحوه نمایش ویدئو';
+  const controls = document.createElement('div');
+  controls.className = 'display-controls';
+  const display = target.display || { opacity: 1, scale: 1.045, feather: 0.055 };
+  const makeSlider = (label, key, min, max, step, formatter) => {
+    const wrapper = document.createElement('label');
+    wrapper.className = 'display-control';
+    const sliderTitle = document.createElement('span'); sliderTitle.textContent = label;
+    const output = document.createElement('output');
+    const input = document.createElement('input');
+    input.type = 'range'; input.min = min; input.max = max; input.step = step; input.value = display[key];
+    const update = () => { output.value = formatter(Number(input.value)); output.textContent = output.value; };
+    input.addEventListener('input', update); update();
+    wrapper.append(sliderTitle, output, input);
+    return { wrapper, input };
+  };
+  const opacity = makeSlider('شفافیت ویدئو', 'opacity', 0.1, 1, 0.05, (value) => `${Math.round(value * 100)}%`);
+  const scale = makeSlider('اندازه ویدئو', 'scale', 0.8, 1.35, 0.01, (value) => `${value.toFixed(2)}×`);
+  const feather = makeSlider('محو شدن حاشیه', 'feather', 0, 0.2, 0.005, (value) => `${Math.round(value * 100)}%`);
+  controls.append(opacity.wrapper, scale.wrapper, feather.wrapper);
+  const saveDisplay = document.createElement('button');
+  saveDisplay.type = 'button'; saveDisplay.className = 'display-save'; saveDisplay.textContent = 'ذخیره تنظیم نمایش';
+  saveDisplay.addEventListener('click', async () => {
+    try {
+      const updated = await request(`/api/targets/${target.id}/display`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ opacity: opacity.input.value, scale: scale.input.value, feather: feather.input.value }),
+      });
+      target.display = updated.display;
+      showToast('تنظیمات نمایش ذخیره شد.');
+    } catch (error) { showToast(error.message, true); }
+  });
+  settings.append(summary, controls, saveDisplay);
+  card.append(preview, info, pathEditor, actions, settings);
   return card;
 };
 

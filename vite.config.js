@@ -14,8 +14,25 @@ const upload = multer({
   limits: { fileSize: 100 * 1024 * 1024, files: 3 },
 });
 
+const normalizePath = (value) => String(value || '').trim().replace(/^\/+|\/+$/g, '').toLowerCase();
+const isValidPath = (value) => /^[a-z0-9][a-z0-9_-]{1,63}$/.test(value);
+const clamp = (value, minimum, maximum, fallback) => {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.min(maximum, Math.max(minimum, number)) : fallback;
+};
+const normalizeDisplay = (display = {}) => ({
+  opacity: clamp(display.opacity, 0.1, 1, 1),
+  scale: clamp(display.scale, 0.8, 1.35, 1.045),
+  feather: clamp(display.feather, 0, 0.2, 0.055),
+});
 const readTargets = async () => {
-  try { return JSON.parse(await readFile(manifestPath, 'utf8')); } catch { return []; }
+  try {
+    return JSON.parse(await readFile(manifestPath, 'utf8')).map((target) => ({
+      ...target,
+      path: typeof target.path === 'string' ? target.path : '',
+      display: normalizeDisplay(target.display),
+    }));
+  } catch { return []; }
 };
 const saveTargets = async (targets) => {
   await mkdir(dataDirectory, { recursive: true });
@@ -30,6 +47,12 @@ const extensionFor = (file, fallback) => {
   const extension = path.extname(file.originalname).toLowerCase();
   return /^\.[a-z0-9]{2,5}$/.test(extension) ? extension : fallback;
 };
+const readJsonBody = (request) => new Promise((resolve, reject) => {
+  let body = '';
+  request.on('data', (chunk) => { body += chunk; if (body.length > 32768) reject(new Error('درخواست بیش از حد بزرگ است.')); });
+  request.on('end', () => { try { resolve(JSON.parse(body || '{}')); } catch (error) { reject(error); } });
+  request.on('error', reject);
+});
 
 const targetManagerApi = () => ({
   name: 'target-manager-api',
@@ -51,6 +74,13 @@ const attachApi = (app) => {
         const targets = await readTargets();
         return sendJson(response, 200, targets.find((target) => target.active) || null);
       }
+      if (request.method === 'GET' && segments[0] === 'path' && segments[1]) {
+        const targetPath = normalizePath(decodeURIComponent(segments[1]));
+        const target = (await readTargets()).find((item) => item.path === targetPath);
+        return target
+          ? sendJson(response, 200, target)
+          : sendJson(response, 404, { error: 'تارگتی برای این Path پیدا نشد.' });
+      }
       if (request.method === 'POST' && url.pathname === '/') {
         return upload.fields([{ name: 'image', maxCount: 1 }, { name: 'video', maxCount: 1 }, { name: 'mind', maxCount: 1 }])(request, response, async (error) => {
           if (error) return sendJson(response, 400, { error: error.message });
@@ -59,6 +89,10 @@ const attachApi = (app) => {
             const video = request.files?.video?.[0];
             const mind = request.files?.mind?.[0];
             if (!image || !video || !mind) return sendJson(response, 400, { error: 'هر سه فایل عکس، ویدئو و mind لازم است.' });
+            const targetPath = normalizePath(request.body.path);
+            if (!isValidPath(targetPath)) return sendJson(response, 400, { error: 'Path باید ۲ تا ۶۴ کاراکتر انگلیسی، عدد، خط تیره یا زیرخط باشد.' });
+            const currentTargets = await readTargets();
+            if (currentTargets.some((target) => target.path === targetPath)) return sendJson(response, 409, { error: 'این Path قبلاً استفاده شده است.' });
 
             const targetId = randomUUID();
             const directory = path.join(mediaDirectory, targetId);
@@ -70,11 +104,13 @@ const attachApi = (app) => {
               writeFile(path.join(directory, videoName), video.buffer),
               writeFile(path.join(directory, 'target.mind'), mind.buffer),
             ]);
-            const targets = (await readTargets()).map((target) => ({ ...target, active: false }));
+            const targets = currentTargets.map((target) => ({ ...target, active: false }));
             const target = {
               id: targetId,
               name: String(request.body.name || image.originalname).slice(0, 80),
               ratio: Number(request.body.ratio) || 1,
+              path: targetPath,
+              display: normalizeDisplay(),
               imageUrl: `/managed-targets/${targetId}/${imageName}`,
               videoUrl: `/managed-targets/${targetId}/${videoName}`,
               mindUrl: `/managed-targets/${targetId}/target.mind`,
@@ -86,6 +122,26 @@ const attachApi = (app) => {
             return sendJson(response, 201, target);
           } catch (uploadError) { return sendJson(response, 500, { error: uploadError.message }); }
         });
+      }
+      if (request.method === 'PATCH' && id && segments[1] === 'path') {
+        const body = await readJsonBody(request);
+        const targetPath = normalizePath(body.path);
+        if (targetPath && !isValidPath(targetPath)) return sendJson(response, 400, { error: 'Path باید ۲ تا ۶۴ کاراکتر انگلیسی، عدد، خط تیره یا زیرخط باشد.' });
+        const targets = await readTargets();
+        if (!targets.some((target) => target.id === id)) return sendJson(response, 404, { error: 'تارگت پیدا نشد.' });
+        if (targetPath && targets.some((target) => target.id !== id && target.path === targetPath)) return sendJson(response, 409, { error: 'این Path قبلاً استفاده شده است.' });
+        const updated = targets.map((target) => target.id === id ? { ...target, path: targetPath } : target);
+        await saveTargets(updated);
+        return sendJson(response, 200, updated.find((target) => target.id === id));
+      }
+      if (request.method === 'PATCH' && id && segments[1] === 'display') {
+        const body = await readJsonBody(request);
+        const targets = await readTargets();
+        if (!targets.some((target) => target.id === id)) return sendJson(response, 404, { error: 'تارگت پیدا نشد.' });
+        const display = normalizeDisplay(body);
+        const updated = targets.map((target) => target.id === id ? { ...target, display } : target);
+        await saveTargets(updated);
+        return sendJson(response, 200, updated.find((target) => target.id === id));
       }
       if (request.method === 'PUT' && id && segments[1] === 'activate') {
         const targets = await readTargets();

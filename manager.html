@@ -16,7 +16,10 @@
       <section class="create-card">
         <div class="section-title"><span>۰۱</span><div><h2>ساخت تارگت جدید</h2><p>تصویری با جزئیات و کنتراست مناسب انتخاب کن.</p></div></div>
         <form id="target-form">
-          <label class="name-field">نام تارگت<input id="target-name" name="name" maxlength="80" placeholder="مثلاً کارت تولد" required /></label>
+          <div class="field-grid">
+            <label class="name-field">نام تارگت<input id="target-name" name="name" maxlength="80" placeholder="مثلاً کارت تولد" required /></label>
+            <label class="name-field">Path یکتا<div class="path-input"><span>/ar/</span><input id="target-path" name="path" dir="ltr" maxlength="64" pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{1,63}" placeholder="birthday-card" required /></div><small>فقط حروف انگلیسی، عدد، - و _</small></label>
+          </div>
           <div class="drop-grid">
             <label class="drop-zone" id="image-zone">
               <input id="image-input" type="file" accept="image/jpeg,image/png,image/webp" required />
@@ -40,6 +43,14 @@
         <div class="empty-state" id="empty-state"><span>◇</span><h3>هنوز تارگتی ساخته نشده</h3><p>اولین تصویر و ویدئوی خودت را از بخش بالا اضافه کن.</p></div>
       </section>
     </main>
+    <dialog class="qr-dialog" id="qr-dialog">
+      <button class="qr-close" id="qr-close" type="button" aria-label="بستن">×</button>
+      <span class="manager-kicker">QR Code</span>
+      <h2 id="qr-title">QR تارگت</h2>
+      <canvas id="qr-canvas" width="320" height="320"></canvas>
+      <p id="qr-url" dir="ltr"></p>
+      <button class="qr-download" id="qr-download" type="button">دانلود تصویر QR</button>
+    </dialog>
     <div class="toast" id="toast" role="status"></div>
     <script type="module" src="/src/manager.js"></script>
   </body>

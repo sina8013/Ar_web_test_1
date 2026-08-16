@@ -20,12 +20,9 @@ button { color: inherit; font: inherit; }
     linear-gradient(160deg, #17111a 0%, #090b0f 58%);
   transition: opacity .35s ease, transform .35s ease;
 }
-.welcome::before {
-  content: ''; position: absolute; inset: 7% 8% 35%; opacity: .32;
-  background: url('/assets/targets/portrait.jpg') center 25% / cover no-repeat;
-  border-radius: 28px; filter: grayscale(.2) contrast(1.05);
-  -webkit-mask-image: linear-gradient(#000 55%, transparent 100%); mask-image: linear-gradient(#000 55%, transparent 100%);
-}
+.target-cover { position: absolute; inset: 7% 8% 35%; width: 84%; height: 58%; opacity: .34; object-fit: cover; object-position: center 25%; border-radius: 28px; filter: grayscale(.15) contrast(1.05); -webkit-mask-image: linear-gradient(#000 55%, transparent 100%); mask-image: linear-gradient(#000 55%, transparent 100%); }
+.welcome::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(9,11,15,.35), rgba(9,11,15,.9) 72%); pointer-events: none; }
+.welcome__content { position: relative; z-index: 2 !important; }
 .welcome.is-leaving { opacity: 0; transform: scale(1.03); pointer-events: none; }
 .welcome__content { position: relative; z-index: 1; width: min(100%, 520px); padding: 24px 26px var(--safe-bottom); text-align: center; }
 .eyebrow { display: inline-block; color: #ff8ba6; font-size: .75rem; letter-spacing: .04em; margin-bottom: 10px; }
@@ -35,6 +32,7 @@ h1 { margin: 0 0 12px; font-size: clamp(2rem, 9vw, 3.4rem); letter-spacing: -.06
 .primary-button:disabled { opacity: .65; }
 .primary-button svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
 .welcome .privacy { margin: 16px 0 0; font-size: .7rem; color: #727681; }
+.welcome .route-error { margin: 12px 0 0; padding: 10px; border: 1px solid rgba(255,77,119,.25); border-radius: 12px; color: #ff93ad; background: rgba(45,12,22,.55); font-size: .72rem; }
 .privacy span { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: #54d88b; }
 .manager-link { display: inline-block; margin-top: 14px; color: #a9adb7; font-size: .72rem; text-underline-offset: 4px; }
 
@@ -72,7 +70,7 @@ h1 { margin: 0 0 12px; font-size: clamp(2rem, 9vw, 3.4rem); letter-spacing: -.06
 
 @media (min-width: 700px) {
   .welcome { place-items: center; }
-  .welcome::before { inset: 8% 50% 8% 8%; -webkit-mask-image: linear-gradient(90deg, #000 70%, transparent); mask-image: linear-gradient(90deg, #000 70%, transparent); }
+  .target-cover { inset: 8% auto 8% 8%; width: 42%; height: 84%; -webkit-mask-image: linear-gradient(90deg, #000 70%, transparent); mask-image: linear-gradient(90deg, #000 70%, transparent); }
   .welcome__content { margin-right: 45%; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

@@ -13,9 +13,15 @@ button, input { font: inherit; }
 .section-title { display: flex; gap: 15px; align-items: flex-start; margin-bottom: 25px; }
 .section-title > span { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 auto; border-radius: 12px; color: #ff7698; background: rgba(255,76,119,.1); font-size: .72rem; }
 .section-title h2 { margin: 0 0 5px; font-size: 1.05rem; }
+.field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .name-field { display: grid; gap: 9px; margin-bottom: 16px; color: #c8cbd1; font-size: .78rem; }
 .name-field input { width: 100%; padding: 15px 16px; outline: 0; color: #fff; border: 1px solid #2a2e37; border-radius: 14px; background: #0c0f14; transition: border-color .2s; }
 .name-field input:focus { border-color: #ff4d77; }
+.name-field > small { color: #686e79; font-size: .62rem; }
+.path-input { display: flex; direction: ltr; align-items: center; overflow: hidden; border: 1px solid #2a2e37; border-radius: 14px; background: #0c0f14; }
+.path-input:focus-within { border-color: #ff4d77; }
+.path-input span { padding-left: 14px; color: #777d88; font: .78rem Arial; }
+.path-input input { border: 0; padding-left: 4px; }
 .drop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .drop-zone { position: relative; display: grid; place-items: center; align-content: center; min-height: 235px; overflow: hidden; cursor: pointer; border: 1px dashed #343945; border-radius: 18px; background: #0b0e13; transition: .2s; }
 .drop-zone:hover { border-color: #ff4d77; background: #100e14; }
@@ -38,11 +44,31 @@ button, input { font: inherit; }
 .target-card > img { width: 66px; height: 66px; object-fit: cover; border-radius: 11px; }
 .target-info strong, .target-info small { display: block; }.target-info strong { font-size: .82rem; }.target-info small { margin-top: 6px; color: #747a86; font-size: .66rem; }
 .target-info em { display: inline-block; margin-top: 7px; padding: 3px 8px; border-radius: 99px; color: #64df98; background: rgba(64,210,127,.1); font-size: .6rem; font-style: normal; }
+.target-path-editor { display: flex; direction: ltr; align-items: center; gap: 6px; grid-column: 2 / 3; }
+.target-path-editor span { color: #6f7580; font: .68rem Arial; }
+.target-path-editor input { min-width: 0; width: 150px; padding: 8px 9px; border: 1px solid #2d323c; border-radius: 9px; outline: 0; color: #fff; background: #11141a; font: .68rem Arial; }
+.target-path-editor input:focus { border-color: #ff4d77; }
+.target-path-editor button { padding: 8px 9px; border: 0; border-radius: 9px; color: #fff; background: #2b303a; font-size: .65rem; cursor: pointer; }
+.target-path-editor a { color: #74dca1; font-size: .64rem; text-decoration: none; }
 .target-actions { display: flex; gap: 7px; }
 .target-actions button { padding: 9px 11px; border: 1px solid #303540; border-radius: 10px; color: #dfe1e5; background: #171a21; cursor: pointer; font-size: .68rem; }
 .target-actions .danger { color: #ff7693; }
+.target-display-settings { grid-column: 1 / -1; padding: 11px 13px; border-top: 1px solid #222630; }
+.target-display-settings summary { color: #aeb3bd; cursor: pointer; font-size: .7rem; }
+.display-controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-top: 14px; }
+.display-control { display: grid; grid-template-columns: 1fr auto; gap: 7px; align-items: center; color: #8f95a0; font-size: .65rem; }
+.display-control input { grid-column: 1 / -1; width: 100%; accent-color: #ff4d77; }
+.display-control output { color: #fff; font: .65rem Arial; direction: ltr; }
+.display-save { margin-top: 13px; padding: 8px 13px; border: 0; border-radius: 9px; color: #fff; background: #303540; cursor: pointer; font-size: .68rem; }
+.qr-dialog { width: min(390px, calc(100% - 28px)); padding: 28px; border: 1px solid #2a2f39; border-radius: 22px; color: #fff; text-align: center; background: #11141a; box-shadow: 0 30px 90px rgba(0,0,0,.55); }
+.qr-dialog::backdrop { background: rgba(2,4,7,.78); backdrop-filter: blur(8px); }
+.qr-dialog h2 { margin: 8px 0 18px; font-size: 1.1rem; }
+.qr-dialog canvas { display: block; width: min(100%, 320px); height: auto; margin: auto; border-radius: 13px; background: #fff; }
+.qr-dialog p { overflow-wrap: anywhere; color: #858b96; font: .65rem/1.6 Arial; }
+.qr-close { position: absolute; top: 12px; left: 12px; width: 34px; height: 34px; border: 0; border-radius: 50%; color: #fff; background: #242933; cursor: pointer; font-size: 1.2rem; }
+.qr-download { width: 100%; padding: 12px; border: 0; border-radius: 11px; color: #fff; background: #e93360; cursor: pointer; font-weight: 700; }
 .empty-state { padding: 42px 12px; text-align: center; color: #7d828e; }
 .empty-state[hidden] { display: none; }.empty-state span { font-size: 2rem; }.empty-state h3 { margin: 10px 0 6px; color: #c9ccd2; font-size: .9rem; }.empty-state p { margin: 0; font-size: .72rem; }
 .toast { position: fixed; z-index: 20; left: 50%; bottom: 24px; transform: translate(-50%, 20px); padding: 12px 17px; opacity: 0; pointer-events: none; border: 1px solid rgba(84,221,143,.3); border-radius: 13px; color: #7ce4a9; background: rgba(11,17,15,.94); transition: .25s; font-size: .76rem; }
 .toast.is-visible { opacity: 1; transform: translate(-50%, 0); }.toast.is-error { color: #ff809b; border-color: rgba(255,76,115,.3); background: rgba(23,12,16,.95); }
-@media (max-width: 640px) { .manager-shell { width: min(100% - 20px, 1040px); padding-top: 24px; }.manager-header { align-items: flex-start; flex-direction: column; }.drop-grid { grid-template-columns: 1fr; }.drop-zone { min-height: 190px; }.target-card { grid-template-columns: 54px 1fr; }.target-card > img { width: 54px; height: 54px; }.target-actions { grid-column: 1 / -1; }.target-actions button { flex: 1; } }
+@media (max-width: 640px) { .manager-shell { width: min(100% - 20px, 1040px); padding-top: 24px; }.manager-header { align-items: flex-start; flex-direction: column; }.field-grid, .drop-grid, .display-controls { grid-template-columns: 1fr; }.drop-zone { min-height: 190px; }.target-card { grid-template-columns: 54px 1fr; }.target-card > img { width: 54px; height: 54px; }.target-path-editor, .target-actions { grid-column: 1 / -1; }.target-path-editor input { flex: 1; width: auto; }.target-actions button { flex: 1; } }

@@ -37,7 +37,22 @@ if (!existsSync(manifestPath)) {
   } else await writeFile(manifestPath, '[]\n');
 }
 
-const readTargets = async () => JSON.parse(await readFile(manifestPath, 'utf8'));
+const normalizePath = (value) => String(value || '').trim().replace(/^\/+|\/+$/g, '').toLowerCase();
+const isValidPath = (value) => /^[a-z0-9][a-z0-9_-]{1,63}$/.test(value);
+const clamp = (value, minimum, maximum, fallback) => {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.min(maximum, Math.max(minimum, number)) : fallback;
+};
+const normalizeDisplay = (display = {}) => ({
+  opacity: clamp(display.opacity, 0.1, 1, 1),
+  scale: clamp(display.scale, 0.8, 1.35, 1.045),
+  feather: clamp(display.feather, 0, 0.2, 0.055),
+});
+const readTargets = async () => JSON.parse(await readFile(manifestPath, 'utf8')).map((target) => ({
+  ...target,
+  path: typeof target.path === 'string' ? target.path : '',
+  display: normalizeDisplay(target.display),
+}));
 const saveTargets = async (targets) => {
   const temporary = `${manifestPath}.tmp`;
   await writeFile(temporary, JSON.stringify(targets, null, 2));
@@ -69,6 +84,7 @@ app.use(helmet({
   },
 }));
 app.use(compression());
+app.use(express.json({ limit: '32kb' }));
 app.get('/health', (_request, response) => response.json({ ok: true, uptime: process.uptime() }));
 app.get('/api/targets', async (_request, response, next) => {
   try { response.json(await readTargets()); } catch (error) { next(error); }
@@ -76,18 +92,52 @@ app.get('/api/targets', async (_request, response, next) => {
 app.get('/api/targets/active', async (_request, response, next) => {
   try { response.json((await readTargets()).find((target) => target.active) || null); } catch (error) { next(error); }
 });
+app.get('/api/targets/path/:path', async (request, response, next) => {
+  try {
+    const targetPath = normalizePath(request.params.path);
+    const target = (await readTargets()).find((item) => item.path === targetPath);
+    if (!target) return response.status(404).json({ error: 'تارگتی برای این Path پیدا نشد.' });
+    response.json(target);
+  } catch (error) { next(error); }
+});
 app.post('/api/targets', upload.fields([{ name: 'image', maxCount: 1 }, { name: 'video', maxCount: 1 }, { name: 'mind', maxCount: 1 }]), async (request, response, next) => {
   try {
     const image = request.files?.image?.[0]; const video = request.files?.video?.[0]; const mind = request.files?.mind?.[0];
     if (!image || !video || !mind) return response.status(400).json({ error: 'هر سه فایل عکس، ویدئو و mind لازم است.' });
+    const targetPath = normalizePath(request.body.path);
+    if (!isValidPath(targetPath)) return response.status(400).json({ error: 'Path باید ۲ تا ۶۴ کاراکتر انگلیسی، عدد، خط تیره یا زیرخط باشد.' });
+    const currentTargets = await readTargets();
+    if (currentTargets.some((target) => target.path === targetPath)) return response.status(409).json({ error: 'این Path قبلاً استفاده شده است.' });
     const id = randomUUID(); const directory = path.join(mediaRoot, id);
     const imageName = `target${extensionFor(image, '.jpg')}`; const videoName = `video${extensionFor(video, '.mp4')}`;
     await mkdir(directory, { recursive: true });
     await Promise.all([writeFile(path.join(directory, imageName), image.buffer), writeFile(path.join(directory, videoName), video.buffer), writeFile(path.join(directory, 'target.mind'), mind.buffer)]);
-    const targets = (await readTargets()).map((target) => ({ ...target, active: false }));
+    const targets = currentTargets.map((target) => ({ ...target, active: false }));
     const target = { id, name: String(request.body.name || image.originalname).slice(0, 80), ratio: Number(request.body.ratio) || 1,
-      imageUrl: `/managed-targets/${id}/${imageName}`, videoUrl: `/managed-targets/${id}/${videoName}`, mindUrl: `/managed-targets/${id}/target.mind`, active: true, createdAt: new Date().toISOString() };
+      path: targetPath, display: normalizeDisplay(), imageUrl: `/managed-targets/${id}/${imageName}`, videoUrl: `/managed-targets/${id}/${videoName}`, mindUrl: `/managed-targets/${id}/target.mind`, active: true, createdAt: new Date().toISOString() };
     targets.unshift(target); await saveTargets(targets); response.status(201).json(target);
+  } catch (error) { next(error); }
+});
+app.patch('/api/targets/:id/path', async (request, response, next) => {
+  try {
+    const targetPath = normalizePath(request.body.path);
+    if (targetPath && !isValidPath(targetPath)) return response.status(400).json({ error: 'Path باید ۲ تا ۶۴ کاراکتر انگلیسی، عدد، خط تیره یا زیرخط باشد.' });
+    const targets = await readTargets();
+    if (!targets.some((target) => target.id === request.params.id)) return response.status(404).json({ error: 'تارگت پیدا نشد.' });
+    if (targetPath && targets.some((target) => target.id !== request.params.id && target.path === targetPath)) return response.status(409).json({ error: 'این Path قبلاً استفاده شده است.' });
+    const updated = targets.map((target) => target.id === request.params.id ? { ...target, path: targetPath } : target);
+    await saveTargets(updated);
+    response.json(updated.find((target) => target.id === request.params.id));
+  } catch (error) { next(error); }
+});
+app.patch('/api/targets/:id/display', async (request, response, next) => {
+  try {
+    const targets = await readTargets();
+    if (!targets.some((target) => target.id === request.params.id)) return response.status(404).json({ error: 'تارگت پیدا نشد.' });
+    const display = normalizeDisplay(request.body);
+    const updated = targets.map((target) => target.id === request.params.id ? { ...target, display } : target);
+    await saveTargets(updated);
+    response.json(updated.find((target) => target.id === request.params.id));
   } catch (error) { next(error); }
 });
 app.put('/api/targets/:id/activate', async (request, response, next) => {
