@@ -9,3 +9,4 @@ logs/
 !.env.example
 test-results/
 playwright-report/
+backups/

@@ -3,7 +3,7 @@ set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$PROJECT_DIR"
-mkdir -p logs storage/managed-targets
+mkdir -p logs backups storage/managed-targets storage/general
 pm2 startOrReload ecosystem.config.cjs --env production --update-env
 pm2 save
 pm2 status image-target-ar

@@ -6,11 +6,19 @@
     <meta name="theme-color" content="#05060b" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="format-detection" content="telephone=no" />
     <meta name="description" content="تجربه واقعیت افزوده: تصویر را زنده کن" />
+    <meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex" />
     <title>AR ویدئویی</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="preload" href="/assets/fonts/Vazirmatn[wght].woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body>
+    <div class="safe-area-theme safe-area-theme--top" aria-hidden="true"></div>
+    <div class="safe-area-theme safe-area-theme--bottom" aria-hidden="true"></div>
+    <aside class="orientation-blocker" role="alert"><strong>لطفاً گوشی را عمودی نگه دارید</strong><p>این تجربه فقط در حالت Portrait اجرا می‌شود.</p></aside>
     <!-- Ambient aurora background -->
     <div class="ambient" aria-hidden="true">
       <i class="ambient__aurora"></i>
@@ -19,8 +27,26 @@
     </div>
 
     <main id="app">
+      <section class="maintenance-view" id="maintenance-view" hidden><div class="maintenance-card"><span>⚙</span><h1 id="maintenance-title">در حال به‌روزرسانی</h1><p id="maintenance-message">لطفاً کمی بعد دوباره تلاش کنید.</p></div></section>
+      <dialog class="notice-dialog" id="notice-dialog"><button id="notice-close" type="button" aria-label="بستن">×</button><span class="eyebrow">اطلاعیه عمومی</span><h2 id="notice-title">اطلاعیه</h2><p id="notice-message"></p><button class="primary-button notice-confirm" id="notice-confirm" type="button"><span>متوجه شدم</span></button></dialog>
+      <dialog class="password-dialog" id="password-dialog"><span class="eyebrow" id="password-eyebrow">کارت محافظت‌شده</span><h2 id="password-title">ورود به تجربه</h2><p id="password-description">برای بازکردن این کارت رمز آن را وارد کنید.</p><form id="card-password-form"><input id="card-password-input" type="password" minlength="6" autocomplete="current-password" placeholder="رمز کارت" required /><input id="card-password-confirm" type="password" minlength="6" autocomplete="new-password" placeholder="تکرار رمز کارت" hidden /><p class="route-error" id="password-error" hidden></p><button class="primary-button" type="submit"><span id="password-submit-label">بازکردن کارت</span></button></form></dialog>
+      <aside class="install-banner" id="install-banner" hidden>
+        <img src="/icons/icon-192.png" alt="" />
+        <div><strong>نصب اپ روی گوشی</strong><small id="install-hint">دسترسی سریع و نمایش تمام‌صفحه</small></div>
+        <button id="install-button" type="button">نصب</button>
+        <button class="install-dismiss" id="install-dismiss" type="button" aria-label="فعلاً نه">×</button>
+      </aside>
+      <dialog class="install-dialog" id="install-dialog">
+        <button class="dialog-close" id="install-dialog-close" type="button" aria-label="بستن">×</button>
+        <img src="/icons/icon-192.png" alt="" />
+        <span class="eyebrow">نصب روی iPhone / iPad</span>
+        <h2>اضافه‌کردن به Home Screen</h2>
+        <ol><li>دکمه <b>Share</b> در Safari را بزنید.</li><li>گزینه <b>Add to Home Screen</b> را انتخاب کنید.</li><li>در پایان روی <b>Add</b> بزنید.</li></ol>
+        <button class="primary-button" id="install-dialog-done" type="button"><span>متوجه شدم</span></button>
+      </dialog>
       <!-- ============ WELCOME ============ -->
       <section class="welcome" id="welcome" aria-labelledby="welcome-title">
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="تغییر تم"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/></svg></button>
         <div class="welcome__stage">
           <figure class="hero">
             <span class="hero__halo" aria-hidden="true"></span>
@@ -64,8 +90,9 @@
 
         <header class="topbar">
           <div class="brand">
-            <span class="brand__mark" aria-hidden="true"></span>
-            <span class="brand__name">AR Studio</span>
+            <img class="brand__logo" id="app-logo" alt="" hidden />
+            <span class="brand__mark" id="app-logo-fallback" aria-hidden="true"></span>
+            <span class="brand__name" id="app-name">AR Studio</span>
           </div>
           <button class="icon-button" id="close-button" type="button" aria-label="بستن دوربین">
             <svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17" /></svg>

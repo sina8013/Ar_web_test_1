@@ -4,11 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#05060b" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="format-detection" content="telephone=no" />
     <meta name="description" content="مدیریت تارگت‌های واقعیت افزوده" />
+    <meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex" />
     <title>مدیریت تارگت‌های AR</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="preload" href="/assets/fonts/Vazirmatn%5Bwght%5D.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body>
+    <div class="safe-area-theme safe-area-theme--top" aria-hidden="true"></div>
+    <div class="safe-area-theme safe-area-theme--bottom" aria-hidden="true"></div>
+    <aside class="orientation-blocker" role="alert"><strong>لطفاً گوشی را عمودی نگه دارید</strong><p>پنل مدیریت در موبایل فقط در حالت Portrait قابل استفاده است.</p></aside>
+    <section class="auth-gate" id="auth-gate">
+      <form class="auth-card" id="login-form" hidden><span class="manager-kicker">Secure Admin</span><h1>ورود به مدیریت</h1><p>رمز مدیریت را وارد کنید.</p><input id="login-password" type="password" autocomplete="current-password" required /><p class="auth-error" id="login-error" hidden></p><button class="save-button" type="submit">ورود امن</button></form>
+      <form class="auth-card" id="setup-form" hidden><span class="manager-kicker">First Run</span><h1>امن‌سازی پنل</h1><p>یک رمز حداقل 10 کاراکتری تعیین کنید. رمز با Scrypt و Salt تصادفی ذخیره می‌شود.</p><input id="setup-password" type="password" minlength="10" autocomplete="new-password" placeholder="رمز مدیریت" /><input id="setup-password-confirm" type="password" minlength="10" autocomplete="new-password" placeholder="تکرار رمز مدیریت" /><p class="auth-error" id="setup-error" hidden></p><button class="save-button" type="submit">تنظیم رمز و ورود</button><button class="secondary-button" id="skip-password" type="button">فعلاً بدون رمز ادامه می‌دهم</button></form>
+    </section>
     <!-- Ambient aurora background -->
     <div class="ambient" aria-hidden="true">
       <i class="ambient__aurora"></i>
@@ -16,22 +30,18 @@
       <i class="ambient__vignette"></i>
     </div>
 
-    <main class="manager-shell">
+    <main class="manager-shell" id="manager-app" hidden>
       <!-- ===== Top navigation ===== -->
       <nav class="topnav">
         <a class="brand" href="/">
-          <span class="brand__mark" aria-hidden="true"></span>
-          <span class="brand__text">AR<b>&nbsp;Studio</b></span>
+          <img class="brand__logo" id="manager-app-logo" alt="" hidden />
+          <span class="brand__mark" id="manager-logo-fallback" aria-hidden="true"></span>
+          <span class="brand__text" id="manager-app-name">AR Studio</span>
         </a>
         <div class="header-actions">
-          <button class="view-link" id="general-audio-button" type="button">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10v4M8 6.5v11M12 3.5v17M16 7v10M20 10v4" /></svg>
-            صدای عمومی Waiting
-          </button>
-          <a class="view-link view-link--accent" href="/">
-            مشاهده AR
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M11 7 6 12l5 5M18 12H6.5" /></svg>
-          </a>
+          <button class="view-link icon-nav-button" id="theme-toggle" type="button" aria-label="تغییر تم" title="تغییر تم"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/></svg></button>
+          <button class="view-link icon-nav-button" id="logout-button" type="button" aria-label="خروج" title="خروج"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M14 8l4 4-4 4M8 12h10"/></svg></button>
+          <a class="view-link view-link--accent icon-nav-button" href="/" aria-label="مشاهده AR" title="مشاهده AR"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.7"/></svg></a>
         </div>
       </nav>
 
@@ -42,10 +52,16 @@
         <p>تصویر و ویدئو را اضافه کن؛ فایل رهگیری به‌صورت خودکار ساخته می‌شود.</p>
       </header>
 
-      <!-- ===== Step 01 : Create target ===== -->
+      <aside class="security-reminder" id="security-reminder" hidden><strong>امنیت پنل را کامل کنید</strong><p>می‌توانید برای امنیت بیشتر یک رمز دلخواه روی پنل مدیریت بگذارید.</p><button id="open-security-settings" type="button">تعیین رمز</button></aside>
+
+      <div class="tab-panel is-active" id="cards-tab" data-tab-panel="cards">
+
+      <!-- ===== Create target modal ===== -->
+      <dialog class="create-target-dialog" id="create-target-dialog">
       <section class="panel create-card">
+        <button class="qr-close create-dialog-close" id="create-target-close" type="button" aria-label="بستن">×</button>
         <div class="section-title">
-          <span class="section-num" aria-hidden="true">۰۱</span>
+          <span class="section-num" aria-hidden="true">+</span>
           <div>
             <h2>ساخت تارگت جدید</h2>
             <p>تصویری با جزئیات و کنتراست مناسب انتخاب کن.</p>
@@ -60,7 +76,7 @@
             </label>
             <label class="name-field">
               <span>Path یکتا</span>
-              <div class="path-input"><span>/ar/</span><input id="target-path" name="path" dir="ltr" maxlength="64" pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{1,63}" placeholder="birthday-card" required /></div>
+              <div class="path-input"><span>?name=</span><input id="target-path" name="path" dir="ltr" maxlength="64" pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{1,63}" placeholder="birthday-card" required /></div>
               <small>فقط حروف انگلیسی، عدد، - و _</small>
             </label>
           </div>
@@ -134,7 +150,7 @@
           </div>
 
           <div class="progress-panel" id="progress-panel">
-            <div class="progress-meta"><span id="progress-label">آماده‌سازی…</span><b id="progress-value">۰٪</b></div>
+            <div class="progress-meta"><span id="progress-label">آماده‌سازی…</span><b id="progress-value">0%</b></div>
             <div class="progress-track"><i id="progress-bar"></i></div>
           </div>
 
@@ -146,28 +162,51 @@
           </button>
         </form>
       </section>
+      </dialog>
 
       <!-- ===== Step 02 : Library ===== -->
       <section class="panel library-card">
         <div class="section-title">
-          <span class="section-num section-num--violet" aria-hidden="true">۰۲</span>
+          <span class="section-num section-num--violet" aria-hidden="true">01</span>
           <div>
             <h2>فایل‌های قبلی</h2>
             <p id="target-count">در حال بارگذاری…</p>
           </div>
         </div>
+        <label class="search-box"><span>⌕</span><input id="target-search" type="search" placeholder="جستجو بر اساس نام یا Name لینک…" autocomplete="off" /></label>
         <div class="target-list" id="target-list"></div>
+        <div class="list-sentinel" id="list-sentinel" aria-hidden="true"></div>
         <div class="empty-state" id="empty-state">
           <span aria-hidden="true">
             <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m3 15 4.5-4.5c.8-.8 2-.8 2.8 0l6.7 6.7M15.5 9.5h.01" /></svg>
           </span>
           <h3>هنوز تارگتی ساخته نشده</h3>
-          <p>اولین تصویر و ویدئوی خودت را از بخش بالا اضافه کن.</p>
+          <p>برای ساخت اولین کارت، دکمه + را بزنید.</p>
         </div>
       </section>
+      </div>
+
+      <div class="tab-panel" id="site-tab" data-tab-panel="site" hidden>
+        <section class="panel site-settings-card">
+          <div class="section-title"><span class="section-num">⚙</span><div><h2>تنظیمات سایت</h2><p>برند، اعلان، Maintenance، امنیت و Backup</p></div></div>
+          <form id="site-settings-form">
+            <section class="settings-section"><h3>برند و ظاهر</h3><div class="field-grid"><label class="name-field"><span>نام اپ</span><input id="site-app-name" name="appName" maxlength="60" required /></label><label class="select-control"><span>تم پیش‌فرض</span><select id="site-default-theme" name="defaultTheme"><option value="system">سیستم دستگاه</option><option value="dark">تیره</option><option value="light">روشن</option></select></label></div><div class="file-setting"><label>لوگوی هدر<input id="site-logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp" /></label><span id="site-logo-current"></span><label class="check-row"><input id="remove-site-logo" type="checkbox" /><span>حذف لوگوی فعلی</span></label></div></section>
+            <section class="settings-section"><h3>اطلاعیه عمومی</h3><label class="check-row"><input id="announcement-enabled" type="checkbox" /><span>نمایش اطلاعیه هنگام بازشدن اپ مشتری</span></label><label class="name-field"><span>عنوان</span><input id="announcement-title" maxlength="80" /></label><label class="name-field"><span>متن اطلاعیه</span><textarea id="announcement-message" maxlength="1500"></textarea></label></section>
+            <section class="settings-section"><h3>صفحه در دست تعمیر</h3><label class="check-row warning-row"><input id="maintenance-enabled" type="checkbox" /><span>خارج‌کردن تمام کارت‌ها از دسترس مشتری</span></label><label class="name-field"><span>عنوان</span><input id="maintenance-title" maxlength="80" /></label><label class="name-field"><span>پیام</span><textarea id="maintenance-message" maxlength="1500"></textarea></label></section>
+            <section class="settings-section"><h3>صدای عمومی Waiting</h3><div class="file-setting"><label>فایل صوتی عمومی<input id="general-audio" name="generalWaitingAudio" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg" /></label><span id="general-audio-current"></span><label class="check-row"><input id="remove-general-audio" type="checkbox" /><span>حذف فایل فعلی</span></label></div><label class="range-control range-control--static"><span>بلندی پیش‌فرض</span><output id="general-volume-output"></output><input id="general-volume" type="range" min="0" max="1" step="0.05" /></label></section>
+            <section class="settings-section" id="security-settings"><h3>امنیت مدیریت</h3><p class="hint">رمز جدید حداقل 10 کاراکتر باشد.</p><div class="field-grid"><label class="name-field"><span>رمز جدید</span><input id="new-admin-password" type="password" minlength="10" autocomplete="new-password" /></label><label class="name-field"><span>تکرار رمز جدید</span><input id="new-admin-password-confirm" type="password" minlength="10" autocomplete="new-password" /></label></div><button class="secondary-button" id="save-admin-password" type="button">تنظیم یا تغییر رمز</button></section>
+            <footer class="settings-footer inline-footer"><button class="save-button" type="submit">ذخیره تنظیمات سایت</button></footer>
+          </form>
+        </section>
+        <section class="panel backup-card"><div class="section-title"><span class="section-num section-num--violet">↻</span><div><h2>Backup و Restore</h2><p>نسخه کامل تنظیمات، آمار و فایل‌های رسانه</p></div></div><div class="backup-actions"><a class="secondary-button" id="download-backup" href="/api/admin/backup">دانلود Backup</a><label class="secondary-button file-button">انتخاب Backup<input id="restore-file" type="file" accept=".gz,.tgz,application/gzip" /></label><button class="danger-button" id="restore-backup" type="button">Restore انتخاب‌شده</button></div></section>
+      </div>
 
       <footer class="manager-footer">AR Studio · تجربه واقعیت افزوده</footer>
     </main>
+
+    <button class="create-fab" id="create-target-button" type="button" aria-label="افزودن تارگت جدید" title="افزودن تارگت جدید" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+
+    <nav class="bottom-nav" id="bottom-nav" hidden><button class="is-active" type="button" data-tab="cards"><span>▦</span><b>کارت‌ها</b><em id="cards-tab-count">0</em></button><button type="button" data-tab="site"><span>⚙</span><b>تنظیمات</b></button></nav>
 
     <!-- ===== QR dialog ===== -->
     <dialog class="qr-dialog" id="qr-dialog">
@@ -197,11 +236,14 @@
           <section class="settings-section">
             <h3>آدرس و وضعیت</h3>
             <label class="name-field">
-              <span>Path یکتا</span>
-              <div class="path-input"><span>/ar/</span><input id="settings-path" name="path" dir="ltr" maxlength="64" /></div>
+              <span>نام لینک یکتا</span>
+              <div class="path-input"><span>?name=</span><input id="settings-path" name="path" dir="ltr" maxlength="64" /></div>
             </label>
+            <label class="name-field"><span>نام نمایشی کارت</span><input id="settings-name" maxlength="80" /></label>
             <label class="check-row"><input id="settings-active" type="checkbox" /><span>تارگت پیش‌فرض Home باشد</span></label>
           </section>
+
+          <section class="settings-section"><h3>رمز کارت</h3><label class="check-row"><input id="card-password-enabled" type="checkbox" /><span>این کارت با رمز باز شود</span></label><label class="check-row"><input id="user-can-set-password" type="checkbox" /><span>اولین کاربر هنگام بازکردن لینک، رمز دلخواه را تعیین کند</span></label><label class="name-field"><span>رمز کارت</span><input id="card-password" type="password" minlength="6" autocomplete="new-password" placeholder="حداقل 6 کاراکتر" /></label><button class="danger-button remove-password-button" id="remove-card-password" type="button" hidden>حذف رمز کارت</button></section>
 
           <section class="settings-section">
             <h3>نمایش ویدئو</h3>
@@ -212,7 +254,7 @@
               <output id="fade-duration-output"></output>
               <input id="fade-duration" name="fadeDuration" type="range" min="0.1" max="5" step="0.1" />
             </label>
-            <small class="hint">اگر تصویر کمتر از ۳ ثانیه گم شود Fade تکرار نمی‌شود؛ بعد از ۳ ثانیه دوباره اجرا می‌شود.</small>
+            <small class="hint">اگر تصویر کمتر از 3 ثانیه گم شود Fade تکرار نمی‌شود؛ بعد از 3 ثانیه دوباره اجرا می‌شود.</small>
           </section>
 
           <section class="settings-section">
@@ -275,38 +317,7 @@
       </form>
     </dialog>
 
-    <!-- ===== General waiting audio dialog ===== -->
-    <dialog class="settings-dialog compact-dialog" id="general-dialog">
-      <form id="general-form">
-        <header class="dialog-header">
-          <div>
-            <span class="manager-kicker">Home Audio</span>
-            <h2>صدای عمومی Waiting</h2>
-          </div>
-          <button class="qr-close" id="general-close" type="button" aria-label="بستن">×</button>
-        </header>
-        <div class="settings-scroll">
-          <section class="settings-section">
-            <p class="hint hint--lead">تارگت‌هایی که گزینه «صدای عمومی» دارند از این فایل استفاده می‌کنند.</p>
-            <div class="file-setting">
-              <label>فایل صوتی عمومی<input id="general-audio" name="generalWaitingAudio" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg" /></label>
-              <span id="general-audio-current"></span>
-              <label class="check-row"><input id="remove-general-audio" name="removeAudio" type="checkbox" /><span>حذف فایل فعلی</span></label>
-            </div>
-            <label class="range-control range-control--static">
-              <span>بلندی پیش‌فرض</span>
-              <output id="general-volume-output"></output>
-              <input id="general-volume" name="generalWaitingVolume" type="range" min="0" max="1" step="0.05" />
-            </label>
-          </section>
-        </div>
-        <footer class="settings-footer">
-          <button class="save-button" type="submit">ذخیره صدای عمومی</button>
-        </footer>
-      </form>
-    </dialog>
-
-    <div class="toast" id="toast" role="status"></div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script type="module" src="/src/manager.js"></script>
   </body>
 </html>

@@ -41,8 +41,13 @@ const normalizeWaiting = (waiting = {}) => ({
   customUrl: typeof waiting.customUrl === 'string' ? waiting.customUrl : null,
 });
 const normalizeGeneralSettings = (settings = {}) => ({
+  appName: String(settings.appName || 'AR Studio').slice(0, 60),
+  logoUrl: typeof settings.logoUrl === 'string' ? settings.logoUrl : null,
+  defaultTheme: ['system', 'light', 'dark'].includes(settings.defaultTheme) ? settings.defaultTheme : 'system',
   generalWaitingUrl: typeof settings.generalWaitingUrl === 'string' ? settings.generalWaitingUrl : null,
   generalWaitingVolume: clamp(settings.generalWaitingVolume, 0, 1, 0.7),
+  announcement: { enabled: Boolean(settings.announcement?.enabled), title: String(settings.announcement?.title || 'اطلاعیه').slice(0, 80), message: String(settings.announcement?.message || '').slice(0, 1500) },
+  maintenance: { enabled: Boolean(settings.maintenance?.enabled), title: String(settings.maintenance?.title || 'در حال به‌روزرسانی').slice(0, 80), message: String(settings.maintenance?.message || 'لطفاً کمی بعد دوباره تلاش کنید.').slice(0, 1500) },
 });
 const normalizeVideoMode = (value) => ['simple', 'chroma', 'alpha'].includes(value) ? value : 'simple';
 const normalizeChromaKey = (value) => /^#[0-9a-f]{6}$/i.test(String(value || '')) ? String(value).toLowerCase() : '#00ff00';
@@ -56,6 +61,8 @@ const readTargets = async () => {
       chromaKey: normalizeChromaKey(target.chromaKey),
       audio: normalizeAudio(target.audio),
       waiting: normalizeWaiting(target.waiting),
+      access: { passwordEnabled: Boolean(target.access?.passwordEnabled && target.access?.passwordHash), passwordHash: target.access?.passwordHash || null, userCanSetPassword: Boolean(target.access?.userCanSetPassword && !target.access?.passwordHash) },
+      views: Number(target.views || 0),
     }));
   } catch { return []; }
 };
@@ -76,6 +83,8 @@ const sendJson = (response, status, body) => {
   response.setHeader('Content-Type', 'application/json; charset=utf-8');
   response.end(JSON.stringify(body));
 };
+const adminDevTarget = (target) => ({ ...target, access: { passwordEnabled: target.access.passwordEnabled, hasPassword: Boolean(target.access.passwordHash), userCanSetPassword: target.access.userCanSetPassword } });
+const publicDevTarget = (target) => { const { access: _access, ...rest } = target; return rest; };
 const extensionFor = (file, fallback) => {
   const extension = path.extname(file.originalname).toLowerCase();
   return /^\.[a-z0-9]{2,5}$/.test(extension) ? extension : fallback;
@@ -94,21 +103,50 @@ const targetManagerApi = () => ({
 });
 
 const attachApi = (app) => {
+  app.use('/api/admin/auth', async (request, response) => {
+    const action = new URL(request.url, 'http://localhost').pathname;
+    if (request.method === 'GET' && action === '/status') return sendJson(response, 200, { configured: false, authenticated: true, setupSkipped: true, csrf: 'development' });
+    return sendJson(response, 200, { ok: true, csrf: 'development' });
+  });
+  app.use('/api/public/config', async (_request, response) => sendJson(response, 200, await readSettings()));
+  app.use('/api/public/target', async (request, response) => {
+    const url = new URL(request.url, 'http://localhost');
+    if (request.method === 'POST' && url.pathname === '/unlock') return sendJson(response, 200, { ok: true });
+    if (request.method === 'POST' && url.pathname === '/claim-password') {
+      const body = await readJsonBody(request); const targets = await readTargets(); const name = normalizePath(body.name); const target = targets.find((item) => item.path === name);
+      if (!target?.access.userCanSetPassword || target.access.passwordHash) return sendJson(response, 409, { error: 'رمز این کارت قبلاً تعیین شده است.' });
+      if (String(body.password || '').length < 6 || body.password !== body.passwordConfirm) return sendJson(response, 400, { error: 'رمز و تکرار آن معتبر نیست.' });
+      target.access = { passwordEnabled: true, passwordHash: `dev:${body.password}`, userCanSetPassword: false }; await saveTargets(targets); return sendJson(response, 201, { ok: true });
+    }
+    const settings = await readSettings();
+    if (settings.maintenance.enabled) return sendJson(response, 503, { maintenance: true, settings });
+    const target = (await readTargets()).find((item) => item.path === normalizePath(url.searchParams.get('name')));
+    if (!target) return sendJson(response, 404, { error: 'لینک کارت معتبر نیست.' });
+    if (target.access.userCanSetPassword) return sendJson(response, 428, { passwordSetupRequired: true, name: target.name });
+    return sendJson(response, 200, publicDevTarget(target));
+  });
   app.use('/api/settings', async (request, response) => {
     try {
       if (request.method === 'GET') return sendJson(response, 200, await readSettings());
-      if (request.method === 'POST') return upload.single('generalWaitingAudio')(request, response, async (error) => {
+      if (request.method === 'POST') return upload.fields([{ name: 'generalWaitingAudio', maxCount: 1 }, { name: 'logo', maxCount: 1 }])(request, response, async (error) => {
         if (error) return sendJson(response, 400, { error: error.message });
         try {
           const settings = await readSettings();
-          if (request.file) {
+          const generalAudio = request.files?.generalWaitingAudio?.[0];
+          const logo = request.files?.logo?.[0];
+          if (generalAudio) {
             await mkdir(generalMediaDirectory, { recursive: true });
-            const filename = `waiting${extensionFor(request.file, '.mp3')}`;
-            await writeFile(path.join(generalMediaDirectory, filename), request.file.buffer);
+            const filename = `waiting${extensionFor(generalAudio, '.mp3')}`;
+            await writeFile(path.join(generalMediaDirectory, filename), generalAudio.buffer);
             settings.generalWaitingUrl = `/general-media/${filename}`;
           }
+          if (logo) { await mkdir(generalMediaDirectory, { recursive: true }); const filename = `logo${extensionFor(logo, '.png')}`; await writeFile(path.join(generalMediaDirectory, filename), logo.buffer); settings.logoUrl = `/general-media/${filename}`; }
           if (request.body.removeAudio === 'true') settings.generalWaitingUrl = null;
+          if (request.body.removeLogo === 'true') settings.logoUrl = null;
           settings.generalWaitingVolume = clamp(request.body.generalWaitingVolume, 0, 1, settings.generalWaitingVolume);
+          settings.appName = request.body.appName || settings.appName; settings.defaultTheme = request.body.defaultTheme || settings.defaultTheme;
+          settings.announcement = { enabled: request.body.announcementEnabled === 'true', title: request.body.announcementTitle, message: request.body.announcementMessage };
+          settings.maintenance = { enabled: request.body.maintenanceEnabled === 'true', title: request.body.maintenanceTitle, message: request.body.maintenanceMessage };
           await saveSettings(settings); return sendJson(response, 200, settings);
         } catch (uploadError) { return sendJson(response, 500, { error: uploadError.message }); }
       });
@@ -122,11 +160,11 @@ const attachApi = (app) => {
       const id = segments[0];
 
       if (request.method === 'GET' && url.pathname === '/') {
-        return sendJson(response, 200, await readTargets());
+        return sendJson(response, 200, (await readTargets()).map(adminDevTarget));
       }
       if (request.method === 'GET' && url.pathname === '/active') {
         const targets = await readTargets();
-        return sendJson(response, 200, targets.find((target) => target.active) || null);
+        const target = targets.find((item) => item.active); return sendJson(response, 200, target ? adminDevTarget(target) : null);
       }
       if (request.method === 'GET' && segments[0] === 'path' && segments[1]) {
         const targetPath = normalizePath(decodeURIComponent(segments[1]));
@@ -151,7 +189,7 @@ const attachApi = (app) => {
             if (videoMode === 'alpha' && path.extname(videoWebm.originalname).toLowerCase() !== '.webm') return sendJson(response, 400, { error: 'فایل Android باید WebM باشد.' });
             if (videoMode === 'alpha' && path.extname(videoMov.originalname).toLowerCase() !== '.mov') return sendJson(response, 400, { error: 'فایل iOS باید MOV باشد.' });
             const targetPath = normalizePath(request.body.path);
-            if (!isValidPath(targetPath)) return sendJson(response, 400, { error: 'Path باید ۲ تا ۶۴ کاراکتر انگلیسی، عدد، خط تیره یا زیرخط باشد.' });
+            if (!isValidPath(targetPath)) return sendJson(response, 400, { error: 'Path باید 2 تا 64 کاراکتر انگلیسی، عدد، خط تیره یا زیرخط باشد.' });
             const currentTargets = await readTargets();
             if (currentTargets.some((target) => target.path === targetPath)) return sendJson(response, 409, { error: 'این Path قبلاً استفاده شده است.' });
 
@@ -183,6 +221,7 @@ const attachApi = (app) => {
               mindUrl: `/managed-targets/${targetId}/target.mind`,
               active: true,
               createdAt: new Date().toISOString(),
+              access: { passwordEnabled: false, passwordHash: null },
             };
             targets.unshift(target);
             await saveTargets(targets);
@@ -193,7 +232,7 @@ const attachApi = (app) => {
       if (request.method === 'PATCH' && id && segments[1] === 'path') {
         const body = await readJsonBody(request);
         const targetPath = normalizePath(body.path);
-        if (targetPath && !isValidPath(targetPath)) return sendJson(response, 400, { error: 'Path باید ۲ تا ۶۴ کاراکتر انگلیسی، عدد، خط تیره یا زیرخط باشد.' });
+        if (targetPath && !isValidPath(targetPath)) return sendJson(response, 400, { error: 'Path باید 2 تا 64 کاراکتر انگلیسی، عدد، خط تیره یا زیرخط باشد.' });
         const targets = await readTargets();
         if (!targets.some((target) => target.id === id)) return sendJson(response, 404, { error: 'تارگت پیدا نشد.' });
         if (targetPath && targets.some((target) => target.id !== id && target.path === targetPath)) return sendJson(response, 409, { error: 'این Path قبلاً استفاده شده است.' });
@@ -240,9 +279,14 @@ const attachApi = (app) => {
             if (audio.source === 'custom' && !audio.customUrl) return sendJson(response, 400, { error: 'برای منبع صدای اختصاصی یک فایل صوتی آپلود کن.' });
             if (waiting.mode === 'custom' && !waiting.customUrl) return sendJson(response, 400, { error: 'برای Waiting اختصاصی یک فایل صوتی آپلود کن.' });
             const display = normalizeDisplay({ opacity: request.body.opacity, scale: request.body.scale, feather: request.body.feather, fadeEnabled: request.body.fadeEnabled, fadeDuration: request.body.fadeDuration });
-            const updated = targets.map((target) => target.id === id ? { ...target, path: targetPath, display, audio, waiting } : target);
+            const access = { ...existing.access }; const userCanSetPassword = request.body.userCanSetPassword === 'true';
+            if (request.body.cardPassword && request.body.cardPassword !== '******') access.passwordHash = `dev:${request.body.cardPassword}`;
+            if (userCanSetPassword && access.passwordHash) return sendJson(response, 400, { error: 'ابتدا رمز فعلی را حذف کنید.' });
+            access.userCanSetPassword = userCanSetPassword; access.passwordEnabled = userCanSetPassword ? false : request.body.passwordEnabled === 'true';
+            if (access.passwordEnabled && !access.passwordHash) return sendJson(response, 400, { error: 'برای فعال‌سازی محافظت، رمز کارت را وارد کنید.' });
+            const updated = targets.map((target) => target.id === id ? { ...target, name: String(request.body.name || target.name).slice(0, 80), path: targetPath, display, audio, waiting, access } : target);
             await saveTargets(updated);
-            return sendJson(response, 200, updated.find((target) => target.id === id));
+            return sendJson(response, 200, adminDevTarget(updated.find((target) => target.id === id)));
           } catch (uploadError) { return sendJson(response, 500, { error: uploadError.message }); }
         });
       }
@@ -252,7 +296,11 @@ const attachApi = (app) => {
         await saveTargets(targets.map((target) => ({ ...target, active: target.id === id })));
         return sendJson(response, 200, { ok: true });
       }
-      if (request.method === 'DELETE' && id) {
+      if (request.method === 'DELETE' && id && segments[1] === 'password') {
+        const targets = await readTargets(); const target = targets.find((item) => item.id === id); if (!target) return sendJson(response, 404, { error: 'تارگت پیدا نشد.' });
+        target.access = { passwordEnabled: false, passwordHash: null, userCanSetPassword: false }; await saveTargets(targets); return sendJson(response, 200, adminDevTarget(target));
+      }
+      if (request.method === 'DELETE' && id && segments.length === 1) {
         const targets = await readTargets();
         const removed = targets.find((target) => target.id === id);
         if (!removed) return sendJson(response, 404, { error: 'تارگت پیدا نشد.' });
