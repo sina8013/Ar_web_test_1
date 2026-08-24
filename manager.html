@@ -2,72 +2,310 @@
 <html lang="fa" dir="rtl">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#0b0d12" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#05060b" />
+    <meta name="description" content="مدیریت تارگت‌های واقعیت افزوده" />
     <title>مدیریت تارگت‌های AR</title>
+    <link rel="preload" href="/assets/fonts/Vazirmatn%5Bwght%5D.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body>
+    <!-- Ambient aurora background -->
+    <div class="ambient" aria-hidden="true">
+      <i class="ambient__aurora"></i>
+      <i class="ambient__grid"></i>
+      <i class="ambient__vignette"></i>
+    </div>
+
     <main class="manager-shell">
+      <!-- ===== Top navigation ===== -->
+      <nav class="topnav">
+        <a class="brand" href="/">
+          <span class="brand__mark" aria-hidden="true"></span>
+          <span class="brand__text">AR<b>&nbsp;Studio</b></span>
+        </a>
+        <div class="header-actions">
+          <button class="view-link" id="general-audio-button" type="button">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10v4M8 6.5v11M12 3.5v17M16 7v10M20 10v4" /></svg>
+            صدای عمومی Waiting
+          </button>
+          <a class="view-link view-link--accent" href="/">
+            مشاهده AR
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M11 7 6 12l5 5M18 12H6.5" /></svg>
+          </a>
+        </div>
+      </nav>
+
+      <!-- ===== Hero ===== -->
       <header class="manager-header">
-        <div><span class="manager-kicker">AR Studio</span><h1>مدیریت تارگت‌ها</h1><p>تصویر و ویدئو را اضافه کن؛ فایل رهگیری به‌صورت خودکار ساخته می‌شود.</p></div>
-        <a class="view-link" href="/">مشاهده AR ←</a>
+        <span class="manager-kicker">AR Studio Console</span>
+        <h1>مدیریت <em>تارگت‌ها</em></h1>
+        <p>تصویر و ویدئو را اضافه کن؛ فایل رهگیری به‌صورت خودکار ساخته می‌شود.</p>
       </header>
 
-      <section class="create-card">
-        <div class="section-title"><span>۰۱</span><div><h2>ساخت تارگت جدید</h2><p>تصویری با جزئیات و کنتراست مناسب انتخاب کن.</p></div></div>
+      <!-- ===== Step 01 : Create target ===== -->
+      <section class="panel create-card">
+        <div class="section-title">
+          <span class="section-num" aria-hidden="true">۰۱</span>
+          <div>
+            <h2>ساخت تارگت جدید</h2>
+            <p>تصویری با جزئیات و کنتراست مناسب انتخاب کن.</p>
+          </div>
+        </div>
+
         <form id="target-form">
           <div class="field-grid">
-            <label class="name-field">نام تارگت<input id="target-name" name="name" maxlength="80" placeholder="مثلاً کارت تولد" required /></label>
-            <label class="name-field">Path یکتا<div class="path-input"><span>/ar/</span><input id="target-path" name="path" dir="ltr" maxlength="64" pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{1,63}" placeholder="birthday-card" required /></div><small>فقط حروف انگلیسی، عدد، - و _</small></label>
+            <label class="name-field">
+              <span>نام تارگت</span>
+              <input id="target-name" name="name" maxlength="80" placeholder="مثلاً کارت تولد" required />
+            </label>
+            <label class="name-field">
+              <span>Path یکتا</span>
+              <div class="path-input"><span>/ar/</span><input id="target-path" name="path" dir="ltr" maxlength="64" pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{1,63}" placeholder="birthday-card" required /></div>
+              <small>فقط حروف انگلیسی، عدد، - و _</small>
+            </label>
           </div>
+
           <fieldset class="video-mode-picker">
             <legend>نوع ویدئو</legend>
-            <label><input type="radio" name="videoMode" value="simple" checked /><span><strong>ویدئوی ساده</strong><small>MP4، WebM یا MOV معمولی</small></span></label>
-            <label><input type="radio" name="videoMode" value="chroma" /><span><strong>ویدئوی کروماکی</strong><small>حذف یک رنگ با Shader</small></span></label>
-            <label><input type="radio" name="videoMode" value="alpha" /><span><strong>ویدئوی شفاف WebM/MOV</strong><small>هر دو فایل اجباری</small></span></label>
+            <label>
+              <input type="radio" name="videoMode" value="simple" checked />
+              <span>
+                <i class="picker-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m10 9.5 5 2.5-5 2.5z" /></svg></i>
+                <strong>ویدئوی ساده</strong>
+                <small>MP4، WebM یا MOV معمولی</small>
+              </span>
+            </label>
+            <label>
+              <input type="radio" name="videoMode" value="chroma" />
+              <span>
+                <i class="picker-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 2.5 5.3L20 9l-4 3.9.9 5.6L12 15.8 7.1 18.5 8 12.9 4 9l5.5-.7z" /></svg></i>
+                <strong>ویدئوی کروماکی</strong>
+                <small>حذف یک رنگ با Shader</small>
+              </span>
+            </label>
+            <label>
+              <input type="radio" name="videoMode" value="alpha" />
+              <span>
+                <i class="picker-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M12 5v14M3 12h9M12 8h9M12 16h9" opacity=".55" /></svg></i>
+                <strong>ویدئوی شفاف WebM/MOV</strong>
+                <small>هر دو فایل اجباری</small>
+              </span>
+            </label>
           </fieldset>
-          <label class="chroma-field" id="chroma-field" hidden>رنگی که باید حذف شود<input id="chroma-key" type="color" value="#00ff00" /><output id="chroma-value">#00ff00</output></label>
+
+          <label class="chroma-field" id="chroma-field" hidden>
+            <span class="chroma-field__label">رنگی که باید حذف شود</span>
+            <span class="chroma-field__controls"><input id="chroma-key" type="color" value="#00ff00" /><output id="chroma-value">#00ff00</output></span>
+          </label>
+
           <div class="drop-grid">
             <label class="drop-zone" id="image-zone">
               <input id="image-input" type="file" accept="image/jpeg,image/png,image/webp" required />
-              <span class="drop-icon">＋</span><strong>تصویر تارگت</strong><small>JPG، PNG یا WebP</small>
+              <span class="drop-glow" aria-hidden="true"></span>
+              <i class="drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="1.7" /><path d="m5 19 5.5-5.5c.8-.8 2-.8 2.8 0L19 19M15 13l1.5-1.5c.8-.8 2-.8 2.8 0L21 13" /></svg></i>
+              <strong>تصویر تارگت</strong>
+              <small>JPG، PNG یا WebP</small>
               <img id="image-preview" alt="پیش‌نمایش تصویر" />
             </label>
             <label class="drop-zone" id="video-zone">
               <input id="video-input" type="file" accept="video/mp4,video/webm,video/quicktime" required />
-              <span class="drop-icon">＋</span><strong>ویدئوی روی تارگت</strong><small>MP4، WebM یا MOV</small>
+              <span class="drop-glow" aria-hidden="true"></span>
+              <i class="drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="m10 9.2 5 2.8-5 2.8z" /></svg></i>
+              <strong>ویدئوی روی تارگت</strong>
+              <small>MP4، WebM یا MOV</small>
               <video id="video-preview" muted playsinline></video>
             </label>
             <label class="drop-zone" id="webm-zone" hidden>
               <input id="webm-input" type="file" accept="video/webm,.webm" />
-              <span class="drop-icon">W</span><strong>نسخه WebM شفاف</strong><small>برای Android و Chrome</small>
+              <span class="drop-glow" aria-hidden="true"></span>
+              <i class="drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg></i>
+              <strong>نسخه WebM شفاف</strong>
+              <small>برای Android و Chrome</small>
               <video id="webm-preview" muted playsinline></video>
             </label>
             <label class="drop-zone" id="mov-zone" hidden>
               <input id="mov-input" type="file" accept="video/quicktime,.mov" />
-              <span class="drop-icon">M</span><strong>نسخه MOV شفاف</strong><small>HEVC Alpha برای iPhone و Safari</small>
+              <span class="drop-glow" aria-hidden="true"></span>
+              <i class="drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg></i>
+              <strong>نسخه MOV شفاف</strong>
+              <small>HEVC Alpha برای iPhone و Safari</small>
               <video id="mov-preview" muted playsinline></video>
             </label>
           </div>
-          <div class="progress-panel" id="progress-panel"><div><span id="progress-label">آماده‌سازی…</span><b id="progress-value">۰٪</b></div><div class="progress-track"><i id="progress-bar"></i></div></div>
-          <button class="build-button" id="build-button" type="submit"><span>ساخت و فعال‌کردن تارگت</span><b>⌁</b></button>
+
+          <div class="progress-panel" id="progress-panel">
+            <div class="progress-meta"><span id="progress-label">آماده‌سازی…</span><b id="progress-value">۰٪</b></div>
+            <div class="progress-track"><i id="progress-bar"></i></div>
+          </div>
+
+          <button class="build-button" id="build-button" type="submit">
+            <span>ساخت و فعال‌کردن تارگت</span>
+            <b class="build-button__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11l-1 8.5L19.5 10H13z" /></svg>
+            </b>
+          </button>
         </form>
       </section>
 
-      <section class="library-card">
-        <div class="section-title"><span>۰۲</span><div><h2>فایل‌های قبلی</h2><p id="target-count">در حال بارگذاری…</p></div></div>
+      <!-- ===== Step 02 : Library ===== -->
+      <section class="panel library-card">
+        <div class="section-title">
+          <span class="section-num section-num--violet" aria-hidden="true">۰۲</span>
+          <div>
+            <h2>فایل‌های قبلی</h2>
+            <p id="target-count">در حال بارگذاری…</p>
+          </div>
+        </div>
         <div class="target-list" id="target-list"></div>
-        <div class="empty-state" id="empty-state"><span>◇</span><h3>هنوز تارگتی ساخته نشده</h3><p>اولین تصویر و ویدئوی خودت را از بخش بالا اضافه کن.</p></div>
+        <div class="empty-state" id="empty-state">
+          <span aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m3 15 4.5-4.5c.8-.8 2-.8 2.8 0l6.7 6.7M15.5 9.5h.01" /></svg>
+          </span>
+          <h3>هنوز تارگتی ساخته نشده</h3>
+          <p>اولین تصویر و ویدئوی خودت را از بخش بالا اضافه کن.</p>
+        </div>
       </section>
+
+      <footer class="manager-footer">AR Studio · تجربه واقعیت افزوده</footer>
     </main>
+
+    <!-- ===== QR dialog ===== -->
     <dialog class="qr-dialog" id="qr-dialog">
       <button class="qr-close" id="qr-close" type="button" aria-label="بستن">×</button>
       <span class="manager-kicker">QR Code</span>
       <h2 id="qr-title">QR تارگت</h2>
       <canvas id="qr-canvas" width="320" height="320"></canvas>
       <p id="qr-url" dir="ltr"></p>
-      <button class="qr-download" id="qr-download" type="button">دانلود تصویر QR</button>
+      <div class="dialog-actions">
+        <a class="secondary-button" id="qr-open" target="_blank" rel="noopener">بازکردن لینک</a>
+        <button class="qr-download" id="qr-download" type="button">دانلود تصویر QR</button>
+      </div>
     </dialog>
+
+    <!-- ===== Target settings dialog ===== -->
+    <dialog class="settings-dialog" id="settings-dialog">
+      <form id="settings-form">
+        <header class="dialog-header">
+          <div>
+            <span class="manager-kicker">Target Settings</span>
+            <h2 id="settings-title">تنظیمات تارگت</h2>
+          </div>
+          <button class="qr-close" id="settings-close" type="button" aria-label="بستن">×</button>
+        </header>
+
+        <div class="settings-scroll">
+          <section class="settings-section">
+            <h3>آدرس و وضعیت</h3>
+            <label class="name-field">
+              <span>Path یکتا</span>
+              <div class="path-input"><span>/ar/</span><input id="settings-path" name="path" dir="ltr" maxlength="64" /></div>
+            </label>
+            <label class="check-row"><input id="settings-active" type="checkbox" /><span>تارگت پیش‌فرض Home باشد</span></label>
+          </section>
+
+          <section class="settings-section">
+            <h3>نمایش ویدئو</h3>
+            <div class="dialog-control-grid" id="display-controls"></div>
+            <label class="check-row"><input id="fade-enabled" name="fadeEnabled" type="checkbox" /><span>Fade in هنگام نمایش</span></label>
+            <label class="range-control range-control--static">
+              <span>سرعت Fade</span>
+              <output id="fade-duration-output"></output>
+              <input id="fade-duration" name="fadeDuration" type="range" min="0.1" max="5" step="0.1" />
+            </label>
+            <small class="hint">اگر تصویر کمتر از ۳ ثانیه گم شود Fade تکرار نمی‌شود؛ بعد از ۳ ثانیه دوباره اجرا می‌شود.</small>
+          </section>
+
+          <section class="settings-section">
+            <h3>صدای تجربه AR</h3>
+            <label class="select-control">
+              <span>منبع صدا</span>
+              <select id="audio-source" name="audioSource">
+                <option value="video">صدای خود ویدئو</option>
+                <option value="custom">فایل صوتی اختصاصی</option>
+                <option value="none">بدون صدا</option>
+              </select>
+            </label>
+            <div class="file-setting" id="custom-audio-row">
+              <label>فایل صوتی اختصاصی<input id="custom-audio" name="customAudio" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg" /></label>
+              <span id="custom-audio-current"></span>
+              <label class="check-row"><input id="remove-custom-audio" name="removeCustomAudio" type="checkbox" /><span>حذف فایل فعلی</span></label>
+            </div>
+            <label class="select-control">
+              <span>رفتار هنگام گم‌شدن تصویر</span>
+              <select id="audio-behavior" name="audioBehavior">
+                <option value="continuous">صدا تا آخر ادامه پیدا کند</option>
+                <option value="restart">قطع شود و اسکن بعدی از اول پخش کند</option>
+              </select>
+            </label>
+            <label class="range-control range-control--static">
+              <span>بلندی صدا</span>
+              <output id="audio-volume-output"></output>
+              <input id="audio-volume" name="audioVolume" type="range" min="0" max="1" step="0.05" />
+            </label>
+            <small class="hint">هم ویدئو و هم فایل صوتی به‌صورت Loop پخش می‌شوند.</small>
+          </section>
+
+          <section class="settings-section">
+            <h3>صدای صفحه Waiting</h3>
+            <label class="select-control">
+              <span>نوع صدا</span>
+              <select id="waiting-mode" name="waitingMode">
+                <option value="none">بدون صدا</option>
+                <option value="general">صدای عمومی Home</option>
+                <option value="custom">صدای اختصاصی این تارگت</option>
+              </select>
+            </label>
+            <div class="file-setting" id="waiting-audio-row">
+              <label>فایل Waiting اختصاصی<input id="waiting-audio" name="waitingAudio" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg" /></label>
+              <span id="waiting-audio-current"></span>
+              <label class="check-row"><input id="remove-waiting-audio" name="removeWaitingAudio" type="checkbox" /><span>حذف فایل فعلی</span></label>
+            </div>
+            <label class="range-control range-control--static">
+              <span>بلندی صدای Waiting</span>
+              <output id="waiting-volume-output"></output>
+              <input id="waiting-volume" name="waitingVolume" type="range" min="0" max="1" step="0.05" />
+            </label>
+          </section>
+        </div>
+
+        <footer class="settings-footer">
+          <button class="danger-button" id="settings-delete" type="button">حذف تارگت</button>
+          <button class="save-button" id="settings-save" type="submit">ذخیره همه تنظیمات</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <!-- ===== General waiting audio dialog ===== -->
+    <dialog class="settings-dialog compact-dialog" id="general-dialog">
+      <form id="general-form">
+        <header class="dialog-header">
+          <div>
+            <span class="manager-kicker">Home Audio</span>
+            <h2>صدای عمومی Waiting</h2>
+          </div>
+          <button class="qr-close" id="general-close" type="button" aria-label="بستن">×</button>
+        </header>
+        <div class="settings-scroll">
+          <section class="settings-section">
+            <p class="hint hint--lead">تارگت‌هایی که گزینه «صدای عمومی» دارند از این فایل استفاده می‌کنند.</p>
+            <div class="file-setting">
+              <label>فایل صوتی عمومی<input id="general-audio" name="generalWaitingAudio" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg" /></label>
+              <span id="general-audio-current"></span>
+              <label class="check-row"><input id="remove-general-audio" name="removeAudio" type="checkbox" /><span>حذف فایل فعلی</span></label>
+            </div>
+            <label class="range-control range-control--static">
+              <span>بلندی پیش‌فرض</span>
+              <output id="general-volume-output"></output>
+              <input id="general-volume" name="generalWaitingVolume" type="range" min="0" max="1" step="0.05" />
+            </label>
+          </section>
+        </div>
+        <footer class="settings-footer">
+          <button class="save-button" type="submit">ذخیره صدای عمومی</button>
+        </footer>
+      </form>
+    </dialog>
+
     <div class="toast" id="toast" role="status"></div>
     <script type="module" src="/src/manager.js"></script>
   </body>

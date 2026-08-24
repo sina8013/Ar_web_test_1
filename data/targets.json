@@ -2,13 +2,33 @@
   {
     "id": "0b612d5d-b501-4169-9e0a-c6e6ca383611",
     "name": "دافی",
-    "path": "",
+    "path": "aaa",
     "ratio": 1.4512471655328798,
     "imageUrl": "/managed-targets/0b612d5d-b501-4169-9e0a-c6e6ca383611/target.jpg",
     "videoUrl": "/managed-targets/0b612d5d-b501-4169-9e0a-c6e6ca383611/video.mp4",
     "mindUrl": "/managed-targets/0b612d5d-b501-4169-9e0a-c6e6ca383611/target.mind",
     "active": false,
-    "createdAt": "2026-08-11T21:13:33.954Z"
+    "createdAt": "2026-08-11T21:13:33.954Z",
+    "display": {
+      "opacity": 1,
+      "scale": 1.05,
+      "feather": 0.055,
+      "fadeEnabled": false,
+      "fadeDuration": 0.8
+    },
+    "videoMode": "simple",
+    "chromaKey": "#00ff00",
+    "audio": {
+      "source": "video",
+      "behavior": "restart",
+      "volume": 1,
+      "customUrl": null
+    },
+    "waiting": {
+      "mode": "none",
+      "volume": 0.7,
+      "customUrl": null
+    }
   },
   {
     "id": "43b7f78d-44c0-4bf2-bdcd-7e9f98081b8d",
@@ -19,7 +39,27 @@
     "videoUrl": "/managed-targets/43b7f78d-44c0-4bf2-bdcd-7e9f98081b8d/video.mp4",
     "mindUrl": "/managed-targets/43b7f78d-44c0-4bf2-bdcd-7e9f98081b8d/target.mind",
     "active": true,
-    "createdAt": "2026-08-11T21:11:38.284Z"
+    "createdAt": "2026-08-11T21:11:38.284Z",
+    "display": {
+      "opacity": 1,
+      "scale": 1.045,
+      "feather": 0.055,
+      "fadeEnabled": false,
+      "fadeDuration": 0.8
+    },
+    "videoMode": "simple",
+    "chromaKey": "#00ff00",
+    "audio": {
+      "source": "video",
+      "behavior": "restart",
+      "volume": 1,
+      "customUrl": null
+    },
+    "waiting": {
+      "mode": "none",
+      "volume": 0.7,
+      "customUrl": null
+    }
   },
   {
     "id": "initial-target",
@@ -30,6 +70,26 @@
     "videoUrl": "/managed-targets/initial-target/video.mp4",
     "mindUrl": "/managed-targets/initial-target/target.mind",
     "active": false,
-    "createdAt": "2026-08-12T00:00:00.000Z"
+    "createdAt": "2026-08-12T00:00:00.000Z",
+    "display": {
+      "opacity": 1,
+      "scale": 1.045,
+      "feather": 0.055,
+      "fadeEnabled": false,
+      "fadeDuration": 0.8
+    },
+    "videoMode": "simple",
+    "chromaKey": "#00ff00",
+    "audio": {
+      "source": "video",
+      "behavior": "restart",
+      "volume": 1,
+      "customUrl": null
+    },
+    "waiting": {
+      "mode": "none",
+      "volume": 0.7,
+      "customUrl": null
+    }
   }
 ]

@@ -3,49 +3,104 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
-    <meta name="theme-color" content="#090b0f" />
+    <meta name="theme-color" content="#05060b" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="description" content="تجربه واقعیت افزوده: تصویر را زنده کن" />
     <title>AR ویدئویی</title>
+    <link rel="preload" href="/assets/fonts/Vazirmatn[wght].woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body>
+    <!-- Ambient aurora background -->
+    <div class="ambient" aria-hidden="true">
+      <i class="ambient__aurora"></i>
+      <i class="ambient__grid"></i>
+      <i class="ambient__vignette"></i>
+    </div>
+
     <main id="app">
+      <!-- ============ WELCOME ============ -->
       <section class="welcome" id="welcome" aria-labelledby="welcome-title">
-        <img class="target-cover" id="target-cover" alt="تصویر تارگت این تجربه" />
-        <div class="welcome__glow"></div>
-        <div class="welcome__content">
-          <span class="eyebrow">تجربه واقعیت افزوده</span>
-          <h1 id="welcome-title">تصویر را زنده کن</h1>
-          <p>دوربین را به سمت تصویر نمونه بگیر تا ویدئو دقیقاً روی آن پخش شود.</p>
-          <button class="primary-button" id="start-button" type="button">
-            <span>شروع تجربه</span>
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
-          </button>
-          <p class="route-error" id="route-error" hidden></p>
-          <p class="privacy"><span></span> تصویر دوربین ذخیره یا ارسال نمی‌شود</p>
-          <a class="manager-link" href="/manager.html">مدیریت تصویرها و ویدئوها</a>
+        <div class="welcome__stage">
+          <figure class="hero">
+            <span class="hero__halo" aria-hidden="true"></span>
+            <span class="hero__ring" aria-hidden="true"></span>
+            <span class="hero__corner hero__corner--a" aria-hidden="true"></span>
+            <span class="hero__corner hero__corner--b" aria-hidden="true"></span>
+            <img class="target-cover" id="target-cover" alt="تصویر تارگت این تجربه" />
+            <figcaption class="hero__chip" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" /><circle cx="12" cy="12" r="3.2" /></svg>
+              <b>AR</b>
+            </figcaption>
+          </figure>
+        </div>
+
+        <div class="welcome__panel">
+          <div class="welcome__content">
+            <span class="eyebrow"><i aria-hidden="true"></i>تجربه واقعیت افزوده</span>
+            <h1 id="welcome-title">تصویر را <em>زنده</em> کن</h1>
+            <p class="lede">دوربین را به سمت تصویر نمونه بگیر تا ویدئو دقیقاً روی آن پخش شود.</p>
+
+            <button class="primary-button" id="start-button" type="button">
+              <span>شروع تجربه</span>
+              <svg class="primary-button__icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
+            </button>
+
+            <p class="route-error" id="route-error" hidden></p>
+
+            <p class="privacy"><span class="privacy__dot" aria-hidden="true"></span>تصویر دوربین ذخیره یا ارسال نمی‌شود</p>
+
+            <a class="manager-link" href="/manager.html">
+              مدیریت تصویرها و ویدئوها
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M11 7 6 12l5 5M18 12H6.5" /></svg>
+            </a>
+          </div>
         </div>
       </section>
 
+      <!-- ============ AR VIEW ============ -->
       <section class="ar-view" id="ar-view" aria-label="نمای دوربین واقعیت افزوده">
         <div id="ar-container"></div>
+
         <header class="topbar">
-          <div class="brand"><span class="brand__mark"></span><span>AR Studio</span></div>
+          <div class="brand">
+            <span class="brand__mark" aria-hidden="true"></span>
+            <span class="brand__name">AR Studio</span>
+          </div>
           <button class="icon-button" id="close-button" type="button" aria-label="بستن دوربین">
-            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            <svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17" /></svg>
           </button>
         </header>
 
-        <div class="scan-guide" id="scan-guide" aria-live="polite">
-          <div class="scan-frame"><i></i><i></i><i></i><i></i><span class="scan-line"></span></div>
-          <p id="status-text">تصویر هدف را داخل کادر قرار بده</p>
+        <!-- Loading overlay -->
+        <div class="ar-loading" aria-live="polite">
+          <span class="ar-loading__spinner" aria-hidden="true"></span>
+          <p>در حال آماده‌سازی دوربین…</p>
         </div>
 
+        <!-- Scan guide -->
+        <div class="scan-guide" id="scan-guide" aria-live="polite">
+          <div class="scan-frame" aria-hidden="true">
+            <i></i><i></i><i></i><i></i>
+            <span class="scan-line"></span>
+          </div>
+          <p class="scan-guide__hint"><span id="status-text">تصویر هدف را داخل کادر قرار بده</span></p>
+        </div>
+
+        <!-- Target found toast -->
         <aside class="found-card" id="found-card" aria-live="polite">
-          <span class="pulse"></span>
-          <div><strong>تصویر شناسایی شد</strong><small>ویدئو در حال پخش است</small></div>
+          <span class="pulse" aria-hidden="true"></span>
+          <div class="found-card__text">
+            <strong>تصویر شناسایی شد</strong>
+            <small>ویدئو در حال پخش است</small>
+          </div>
         </aside>
 
+        <!-- Camera error -->
         <div class="error-card" id="error-card" role="alert">
+          <span class="error-card__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 9v4.5M12 16.8v.2M10.3 3.9 2.9 17a2 2 0 0 0 1.7 3h14.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" /></svg>
+          </span>
           <strong>دوربین در دسترس نیست</strong>
           <p id="error-text">اجازه دسترسی دوربین را فعال و دوباره تلاش کن.</p>
           <button id="retry-button" type="button">تلاش دوباره</button>

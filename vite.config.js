@@ -9,9 +9,11 @@ const root = process.cwd();
 const dataDirectory = path.join(root, 'data');
 const mediaDirectory = path.join(root, 'public', 'managed-targets');
 const manifestPath = path.join(dataDirectory, 'targets.json');
+const settingsPath = path.join(dataDirectory, 'settings.json');
+const generalMediaDirectory = path.join(root, 'public', 'general-media');
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 100 * 1024 * 1024, files: 4 },
+  limits: { fileSize: 100 * 1024 * 1024, files: 6 },
 });
 
 const normalizePath = (value) => String(value || '').trim().replace(/^\/+|\/+$/g, '').toLowerCase();
@@ -24,6 +26,23 @@ const normalizeDisplay = (display = {}) => ({
   opacity: clamp(display.opacity, 0.1, 1, 1),
   scale: clamp(display.scale, 0.8, 1.35, 1.045),
   feather: clamp(display.feather, 0, 0.2, 0.055),
+  fadeEnabled: display.fadeEnabled === true || display.fadeEnabled === 'true',
+  fadeDuration: clamp(display.fadeDuration, 0.1, 5, 0.8),
+});
+const normalizeAudio = (audio = {}) => ({
+  source: ['none', 'video', 'custom'].includes(audio.source) ? audio.source : 'video',
+  behavior: ['continuous', 'restart'].includes(audio.behavior) ? audio.behavior : 'restart',
+  volume: clamp(audio.volume, 0, 1, 1),
+  customUrl: typeof audio.customUrl === 'string' ? audio.customUrl : null,
+});
+const normalizeWaiting = (waiting = {}) => ({
+  mode: ['none', 'general', 'custom'].includes(waiting.mode) ? waiting.mode : 'none',
+  volume: clamp(waiting.volume, 0, 1, 0.7),
+  customUrl: typeof waiting.customUrl === 'string' ? waiting.customUrl : null,
+});
+const normalizeGeneralSettings = (settings = {}) => ({
+  generalWaitingUrl: typeof settings.generalWaitingUrl === 'string' ? settings.generalWaitingUrl : null,
+  generalWaitingVolume: clamp(settings.generalWaitingVolume, 0, 1, 0.7),
 });
 const normalizeVideoMode = (value) => ['simple', 'chroma', 'alpha'].includes(value) ? value : 'simple';
 const normalizeChromaKey = (value) => /^#[0-9a-f]{6}$/i.test(String(value || '')) ? String(value).toLowerCase() : '#00ff00';
@@ -35,8 +54,18 @@ const readTargets = async () => {
       display: normalizeDisplay(target.display),
       videoMode: normalizeVideoMode(target.videoMode),
       chromaKey: normalizeChromaKey(target.chromaKey),
+      audio: normalizeAudio(target.audio),
+      waiting: normalizeWaiting(target.waiting),
     }));
   } catch { return []; }
+};
+const readSettings = async () => {
+  try { return normalizeGeneralSettings(JSON.parse(await readFile(settingsPath, 'utf8'))); }
+  catch { return normalizeGeneralSettings(); }
+};
+const saveSettings = async (settings) => {
+  await mkdir(dataDirectory, { recursive: true });
+  await writeFile(settingsPath, JSON.stringify(normalizeGeneralSettings(settings), null, 2));
 };
 const saveTargets = async (targets) => {
   await mkdir(dataDirectory, { recursive: true });
@@ -65,6 +94,27 @@ const targetManagerApi = () => ({
 });
 
 const attachApi = (app) => {
+  app.use('/api/settings', async (request, response) => {
+    try {
+      if (request.method === 'GET') return sendJson(response, 200, await readSettings());
+      if (request.method === 'POST') return upload.single('generalWaitingAudio')(request, response, async (error) => {
+        if (error) return sendJson(response, 400, { error: error.message });
+        try {
+          const settings = await readSettings();
+          if (request.file) {
+            await mkdir(generalMediaDirectory, { recursive: true });
+            const filename = `waiting${extensionFor(request.file, '.mp3')}`;
+            await writeFile(path.join(generalMediaDirectory, filename), request.file.buffer);
+            settings.generalWaitingUrl = `/general-media/${filename}`;
+          }
+          if (request.body.removeAudio === 'true') settings.generalWaitingUrl = null;
+          settings.generalWaitingVolume = clamp(request.body.generalWaitingVolume, 0, 1, settings.generalWaitingVolume);
+          await saveSettings(settings); return sendJson(response, 200, settings);
+        } catch (uploadError) { return sendJson(response, 500, { error: uploadError.message }); }
+      });
+      return sendJson(response, 405, { error: 'متد پشتیبانی نمی‌شود.' });
+    } catch (error) { return sendJson(response, 500, { error: error.message }); }
+  });
   app.use('/api/targets', async (request, response, next) => {
     try {
       const url = new URL(request.url, 'http://localhost');
@@ -122,6 +172,8 @@ const attachApi = (app) => {
               ratio: Number(request.body.ratio) || 1,
               path: targetPath,
               display: normalizeDisplay(),
+              audio: normalizeAudio(),
+              waiting: normalizeWaiting(),
               videoMode,
               chromaKey: normalizeChromaKey(request.body.chromaKey),
               imageUrl: `/managed-targets/${targetId}/${imageName}`,
@@ -157,6 +209,42 @@ const attachApi = (app) => {
         const updated = targets.map((target) => target.id === id ? { ...target, display } : target);
         await saveTargets(updated);
         return sendJson(response, 200, updated.find((target) => target.id === id));
+      }
+      if (request.method === 'POST' && id && segments[1] === 'settings') {
+        return upload.fields([{ name: 'customAudio', maxCount: 1 }, { name: 'waitingAudio', maxCount: 1 }])(request, response, async (error) => {
+          if (error) return sendJson(response, 400, { error: error.message });
+          try {
+            const targets = await readTargets();
+            const existing = targets.find((target) => target.id === id);
+            if (!existing) return sendJson(response, 404, { error: 'تارگت پیدا نشد.' });
+            const targetPath = normalizePath(request.body.path);
+            if (targetPath && !isValidPath(targetPath)) return sendJson(response, 400, { error: 'Path معتبر نیست.' });
+            if (targetPath && targets.some((target) => target.id !== id && target.path === targetPath)) return sendJson(response, 409, { error: 'این Path قبلاً استفاده شده است.' });
+            const directory = path.join(mediaDirectory, id);
+            const audio = normalizeAudio({ ...existing.audio, source: request.body.audioSource, behavior: request.body.audioBehavior, volume: request.body.audioVolume });
+            const waiting = normalizeWaiting({ ...existing.waiting, mode: request.body.waitingMode, volume: request.body.waitingVolume });
+            const customAudio = request.files?.customAudio?.[0];
+            const waitingAudio = request.files?.waitingAudio?.[0];
+            if (customAudio) {
+              const filename = `custom-audio${extensionFor(customAudio, '.mp3')}`;
+              await writeFile(path.join(directory, filename), customAudio.buffer);
+              audio.customUrl = `/managed-targets/${id}/${filename}`;
+            }
+            if (waitingAudio) {
+              const filename = `waiting-audio${extensionFor(waitingAudio, '.mp3')}`;
+              await writeFile(path.join(directory, filename), waitingAudio.buffer);
+              waiting.customUrl = `/managed-targets/${id}/${filename}`;
+            }
+            if (request.body.removeCustomAudio === 'true') audio.customUrl = null;
+            if (request.body.removeWaitingAudio === 'true') waiting.customUrl = null;
+            if (audio.source === 'custom' && !audio.customUrl) return sendJson(response, 400, { error: 'برای منبع صدای اختصاصی یک فایل صوتی آپلود کن.' });
+            if (waiting.mode === 'custom' && !waiting.customUrl) return sendJson(response, 400, { error: 'برای Waiting اختصاصی یک فایل صوتی آپلود کن.' });
+            const display = normalizeDisplay({ opacity: request.body.opacity, scale: request.body.scale, feather: request.body.feather, fadeEnabled: request.body.fadeEnabled, fadeDuration: request.body.fadeDuration });
+            const updated = targets.map((target) => target.id === id ? { ...target, path: targetPath, display, audio, waiting } : target);
+            await saveTargets(updated);
+            return sendJson(response, 200, updated.find((target) => target.id === id));
+          } catch (uploadError) { return sendJson(response, 500, { error: uploadError.message }); }
+        });
       }
       if (request.method === 'PUT' && id && segments[1] === 'activate') {
         const targets = await readTargets();
