@@ -24,6 +24,7 @@ const elements = {
   announcementMessage: $('#announcement-message'), maintenanceEnabled: $('#maintenance-enabled'), maintenanceTitle: $('#maintenance-title'), maintenanceMessage: $('#maintenance-message'),
   generalAudio: $('#general-audio'), generalAudioCurrent: $('#general-audio-current'), removeGeneralAudio: $('#remove-general-audio'), generalVolume: $('#general-volume'),
   generalVolumeOutput: $('#general-volume-output'), newAdminPassword: $('#new-admin-password'), newAdminPasswordConfirm: $('#new-admin-password-confirm'), saveAdminPassword: $('#save-admin-password'), restoreFile: $('#restore-file'),
+  adminPath: $('#admin-path'), showManagerLink: $('#show-manager-link'),
   restoreBackup: $('#restore-backup'), downloadBackup: $('#download-backup'), themeColor: $('meta[name="theme-color"]'),
   managerAppName: $('#manager-app-name'), managerAppLogo: $('#manager-app-logo'), managerLogoFallback: $('#manager-logo-fallback'),
   createDialog: $('#create-target-dialog'), createOpen: $('#create-target-button'), createClose: $('#create-target-close'),
@@ -252,15 +253,18 @@ const fillSettings = (config) => {
   else { elements.managerAppLogo.hidden = true; elements.managerLogoFallback.hidden = false; }
   elements.announcementEnabled.checked = Boolean(config.announcement?.enabled); elements.announcementTitle.value = config.announcement?.title || ''; elements.announcementMessage.value = config.announcement?.message || '';
   elements.maintenanceEnabled.checked = Boolean(config.maintenance?.enabled); elements.maintenanceTitle.value = config.maintenance?.title || ''; elements.maintenanceMessage.value = config.maintenance?.message || '';
+  elements.adminPath.value = config.adminPath || 'manager'; elements.showManagerLink.checked = Boolean(config.showManagerLink);
   elements.generalAudioCurrent.textContent = config.generalWaitingUrl ? 'فایل عمومی فعلی ذخیره شده' : 'فایلی ذخیره نشده'; elements.removeGeneralAudio.checked = false; elements.generalAudio.value = ''; elements.generalVolume.value = config.generalWaitingVolume ?? 0.7; updateGeneralVolume();
 };
 elements.siteForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   const warning = elements.maintenanceEnabled.checked ? 'با ذخیره، صفحه مشتری وارد حالت «در دست تعمیر» می‌شود. ادامه می‌دهید؟' : 'تنظیمات عمومی سایت ذخیره شود؟';
   if (!confirmAction(warning)) return;
-  const form = new FormData(); [['appName', elements.appName.value], ['defaultTheme', elements.defaultTheme.value], ['removeLogo', elements.removeLogo.checked], ['announcementEnabled', elements.announcementEnabled.checked], ['announcementTitle', elements.announcementTitle.value], ['announcementMessage', elements.announcementMessage.value], ['maintenanceEnabled', elements.maintenanceEnabled.checked], ['maintenanceTitle', elements.maintenanceTitle.value], ['maintenanceMessage', elements.maintenanceMessage.value], ['generalWaitingVolume', elements.generalVolume.value], ['removeAudio', elements.removeGeneralAudio.checked]].forEach(([key, value]) => form.append(key, String(value)));
+  const adminPath = elements.adminPath.value.trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9_-]{2,63}$/.test(adminPath)) return showToast('آدرس پنل معتبر نیست.', true);
+  const form = new FormData(); [['appName', elements.appName.value], ['defaultTheme', elements.defaultTheme.value], ['adminPath', adminPath], ['showManagerLink', elements.showManagerLink.checked], ['removeLogo', elements.removeLogo.checked], ['announcementEnabled', elements.announcementEnabled.checked], ['announcementTitle', elements.announcementTitle.value], ['announcementMessage', elements.announcementMessage.value], ['maintenanceEnabled', elements.maintenanceEnabled.checked], ['maintenanceTitle', elements.maintenanceTitle.value], ['maintenanceMessage', elements.maintenanceMessage.value], ['generalWaitingVolume', elements.generalVolume.value], ['removeAudio', elements.removeGeneralAudio.checked]].forEach(([key, value]) => form.append(key, String(value)));
   if (elements.siteLogo.files[0]) form.append('logo', elements.siteLogo.files[0]); if (elements.generalAudio.files[0]) form.append('generalWaitingAudio', elements.generalAudio.files[0]);
-  try { fillSettings(await request('/api/settings', { method: 'POST', body: form })); showToast('تنظیمات سایت ذخیره شد.'); } catch (error) { showToast(error.message, true); }
+  try { const saved = await request('/api/settings', { method: 'POST', body: form }); fillSettings(saved); history.replaceState(null, '', `/${saved.adminPath}`); showToast('تنظیمات سایت ذخیره شد. آدرس پنل به‌روز شد.'); } catch (error) { showToast(error.message, true); }
 });
 elements.saveAdminPassword.addEventListener('click', async () => {
   const password = elements.newAdminPassword.value; const passwordConfirm = elements.newAdminPasswordConfirm.value; if (password.length < 10) return showToast('رمز باید حداقل 10 کاراکتر باشد.', true);

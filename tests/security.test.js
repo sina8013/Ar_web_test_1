@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createFailureLimiter, createSignedToken, hashPassword, isLikelyBot, passwordAccessVersion, readSignedToken, safeTokenEqual, verifyPassword } from '../server/lib/security.js';
-import { normalizeSettings, normalizeTarget, publicTarget } from '../server/lib/model.js';
+import { isValidAdminPath, normalizeSettings, normalizeTarget, publicSettings, publicTarget } from '../server/lib/model.js';
 
 describe('security primitives', () => {
   it('hashes passwords with a random salt and verifies without storing plaintext', async () => {
@@ -57,6 +57,15 @@ describe('public model', () => {
     expect(settings.defaultTheme).toBe('light');
     expect(settings.announcement.enabled).toBe(true);
     expect(settings.maintenance.enabled).toBe(true);
+  });
+
+  it('keeps a hidden manager address out of public configuration', () => {
+    const hidden = normalizeSettings({ adminPath: 'private-console-42', showManagerLink: false });
+    expect(isValidAdminPath(hidden.adminPath)).toBe(true);
+    expect(publicSettings(hidden).managerUrl).toBeNull();
+    expect(JSON.stringify(publicSettings(hidden))).not.toContain('private-console-42');
+    const visible = normalizeSettings({ adminPath: 'private-console-42', showManagerLink: true });
+    expect(publicSettings(visible).managerUrl).toBe('/private-console-42');
   });
 
   it('supports a one-time password choice by the first card visitor', () => {

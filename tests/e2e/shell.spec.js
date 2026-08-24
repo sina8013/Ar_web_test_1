@@ -12,6 +12,7 @@ test('shows the mobile AR entry screen', async ({ page, request }) => {
   await expect(page).toHaveTitle(/AR/);
   await expect(page.getByRole('heading', { name: 'تصویر را زنده کن' })).toBeVisible();
   await expect(page.locator('#start-button')).toBeVisible();
+  await expect(page.locator('.manager-link')).toHaveCount(0);
 });
 
 test('exposes an installable portrait PWA and iOS install guidance', async ({ page, request }, testInfo) => {

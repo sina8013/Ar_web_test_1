@@ -16,7 +16,7 @@ import {
   passwordAccessVersion, readSignedToken, targetCookieName, verifyPassword, visitorHash,
 } from './server/lib/security.js';
 import {
-  adminTarget, clamp, isValidPath, normalizeAccess, normalizeAudio, normalizeChromaKey, normalizeDisplay, normalizePath,
+  adminTarget, clamp, isValidAdminPath, isValidPath, normalizeAccess, normalizeAudio, normalizeChromaKey, normalizeDisplay, normalizePath,
   normalizeSettings, normalizeTarget, normalizeVideoMode, normalizeWaiting, publicSettings, publicTarget,
 } from './server/lib/model.js';
 
@@ -343,6 +343,8 @@ app.post('/api/settings', upload.fields([{ name: 'generalWaitingAudio', maxCount
     if (request.body.removeLogo === 'true') settings.logoUrl = null;
     settings.generalWaitingVolume = clamp(request.body.generalWaitingVolume, 0, 1, settings.generalWaitingVolume);
     settings.appName = request.body.appName ?? settings.appName; settings.defaultTheme = request.body.defaultTheme ?? settings.defaultTheme;
+    if (!isValidAdminPath(request.body.adminPath)) return response.status(400).json({ error: 'آدرس پنل باید 3 تا 64 کاراکتر انگلیسی و شامل حروف، عدد، خط تیره یا زیرخط باشد.' });
+    settings.adminPath = request.body.adminPath; settings.showManagerLink = request.body.showManagerLink === 'true';
     settings.announcement = { enabled: request.body.announcementEnabled === 'true', title: request.body.announcementTitle, message: request.body.announcementMessage };
     settings.maintenance = { enabled: request.body.maintenanceEnabled === 'true', title: request.body.maintenanceTitle, message: request.body.maintenanceMessage };
     await saveSettings(settings); response.json(await readSettings());
@@ -488,8 +490,17 @@ app.get('/sw.js', (_request, response) => {
   response.setHeader('Service-Worker-Allowed', '/');
   response.type('application/javascript').sendFile(path.join(distRoot, 'sw.js'));
 });
+app.get('/:candidate', async (request, response, next) => {
+  try {
+    const settings = await readSettings();
+    if (request.params.candidate !== settings.adminPath) return next();
+    if (isLikelyBot(request.get('user-agent'))) return response.status(404).end();
+    response.setHeader('Cache-Control', 'no-store, private');
+    response.sendFile(path.join(distRoot, 'manager.html'));
+  } catch (error) { next(error); }
+});
+app.get(['/manager.html'], (_request, response) => response.status(404).end());
 app.use(express.static(distRoot, { maxAge: '1d', index: false }));
-app.get(['/manager', '/manager.html'], (_request, response) => response.sendFile(path.join(distRoot, 'manager.html')));
 app.get(['/', '/ar'], (_request, response) => {
   response.setHeader('Cache-Control', 'no-store');
   response.sendFile(path.join(distRoot, 'index.html'));

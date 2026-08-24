@@ -18,6 +18,9 @@ const upload = multer({
 
 const normalizePath = (value) => String(value || '').trim().replace(/^\/+|\/+$/g, '').toLowerCase();
 const isValidPath = (value) => /^[a-z0-9][a-z0-9_-]{1,63}$/.test(value);
+const normalizeAdminPath = (value) => String(value || 'manager').trim().replace(/^\/+|\/+$/g, '').toLowerCase();
+const reservedAdminPaths = new Set(['ar', 'api', 'assets', 'icons', 'managed-targets', 'general-media', 'health', 'manager.html', 'robots.txt', 'sw.js', 'manifest.webmanifest']);
+const isValidAdminPath = (value) => /^[a-z0-9][a-z0-9_-]{2,63}$/.test(normalizeAdminPath(value)) && !reservedAdminPaths.has(normalizeAdminPath(value));
 const clamp = (value, minimum, maximum, fallback) => {
   const number = Number(value);
   return Number.isFinite(number) ? Math.min(maximum, Math.max(minimum, number)) : fallback;
@@ -44,6 +47,8 @@ const normalizeGeneralSettings = (settings = {}) => ({
   appName: String(settings.appName || 'AR Studio').slice(0, 60),
   logoUrl: typeof settings.logoUrl === 'string' ? settings.logoUrl : null,
   defaultTheme: ['system', 'light', 'dark'].includes(settings.defaultTheme) ? settings.defaultTheme : 'system',
+  adminPath: isValidAdminPath(settings.adminPath) ? normalizeAdminPath(settings.adminPath) : 'manager',
+  showManagerLink: Boolean(settings.showManagerLink),
   generalWaitingUrl: typeof settings.generalWaitingUrl === 'string' ? settings.generalWaitingUrl : null,
   generalWaitingVolume: clamp(settings.generalWaitingVolume, 0, 1, 0.7),
   announcement: { enabled: Boolean(settings.announcement?.enabled), title: String(settings.announcement?.title || 'اطلاعیه').slice(0, 80), message: String(settings.announcement?.message || '').slice(0, 1500) },
@@ -85,6 +90,11 @@ const sendJson = (response, status, body) => {
 };
 const adminDevTarget = (target) => ({ ...target, access: { passwordEnabled: target.access.passwordEnabled, hasPassword: Boolean(target.access.passwordHash), userCanSetPassword: target.access.userCanSetPassword } });
 const publicDevTarget = (target) => { const { access: _access, ...rest } = target; return rest; };
+const publicDevSettings = (settings) => ({
+  appName: settings.appName, logoUrl: settings.logoUrl, defaultTheme: settings.defaultTheme, generalWaitingUrl: settings.generalWaitingUrl,
+  generalWaitingVolume: settings.generalWaitingVolume, announcement: settings.announcement, maintenance: settings.maintenance,
+  showManagerLink: settings.showManagerLink, managerUrl: settings.showManagerLink ? `/${settings.adminPath}` : null,
+});
 const extensionFor = (file, fallback) => {
   const extension = path.extname(file.originalname).toLowerCase();
   return /^\.[a-z0-9]{2,5}$/.test(extension) ? extension : fallback;
@@ -108,7 +118,7 @@ const attachApi = (app) => {
     if (request.method === 'GET' && action === '/status') return sendJson(response, 200, { configured: false, authenticated: true, setupSkipped: true, csrf: 'development' });
     return sendJson(response, 200, { ok: true, csrf: 'development' });
   });
-  app.use('/api/public/config', async (_request, response) => sendJson(response, 200, await readSettings()));
+  app.use('/api/public/config', async (_request, response) => sendJson(response, 200, publicDevSettings(await readSettings())));
   app.use('/api/public/target', async (request, response) => {
     const url = new URL(request.url, 'http://localhost');
     if (request.method === 'POST' && url.pathname === '/unlock') return sendJson(response, 200, { ok: true });
@@ -145,6 +155,8 @@ const attachApi = (app) => {
           if (request.body.removeLogo === 'true') settings.logoUrl = null;
           settings.generalWaitingVolume = clamp(request.body.generalWaitingVolume, 0, 1, settings.generalWaitingVolume);
           settings.appName = request.body.appName || settings.appName; settings.defaultTheme = request.body.defaultTheme || settings.defaultTheme;
+          if (!isValidAdminPath(request.body.adminPath)) return sendJson(response, 400, { error: 'آدرس پنل معتبر نیست.' });
+          settings.adminPath = normalizeAdminPath(request.body.adminPath); settings.showManagerLink = request.body.showManagerLink === 'true';
           settings.announcement = { enabled: request.body.announcementEnabled === 'true', title: request.body.announcementTitle, message: request.body.announcementMessage };
           settings.maintenance = { enabled: request.body.maintenanceEnabled === 'true', title: request.body.maintenanceTitle, message: request.body.maintenanceMessage };
           await saveSettings(settings); return sendJson(response, 200, settings);

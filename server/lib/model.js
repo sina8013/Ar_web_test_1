@@ -1,5 +1,8 @@
 export const normalizePath = (value) => String(value || '').trim().replace(/^\/+|\/+$/g, '').toLowerCase();
 export const isValidPath = (value) => /^[a-z0-9][a-z0-9_-]{1,63}$/.test(value);
+export const normalizeAdminPath = (value) => String(value || 'manager').trim().replace(/^\/+|\/+$/g, '').toLowerCase();
+const reservedAdminPaths = new Set(['ar', 'api', 'assets', 'icons', 'managed-targets', 'general-media', 'health', 'manager.html', 'robots.txt', 'sw.js', 'manifest.webmanifest']);
+export const isValidAdminPath = (value) => /^[a-z0-9][a-z0-9_-]{2,63}$/.test(normalizeAdminPath(value)) && !reservedAdminPaths.has(normalizeAdminPath(value));
 export const clamp = (value, minimum, maximum, fallback) => {
   const number = Number(value);
   return Number.isFinite(number) ? Math.min(maximum, Math.max(minimum, number)) : fallback;
@@ -33,12 +36,17 @@ export const normalizeTarget = (target = {}) => {
 export const normalizeSettings = (settings = {}) => ({
   appName: String(settings.appName || 'AR Studio').trim().slice(0, 60) || 'AR Studio', logoUrl: typeof settings.logoUrl === 'string' ? settings.logoUrl : null,
   defaultTheme: ['system', 'light', 'dark'].includes(settings.defaultTheme) ? settings.defaultTheme : 'system',
+  adminPath: isValidAdminPath(settings.adminPath) ? normalizeAdminPath(settings.adminPath) : 'manager', showManagerLink: Boolean(settings.showManagerLink),
   generalWaitingUrl: typeof settings.generalWaitingUrl === 'string' ? settings.generalWaitingUrl : null, generalWaitingVolume: clamp(settings.generalWaitingVolume, 0, 1, 0.7),
   announcement: { enabled: Boolean(settings.announcement?.enabled), title: String(settings.announcement?.title || 'اطلاعیه').slice(0, 80), message: String(settings.announcement?.message || '').slice(0, 1500) },
   maintenance: { enabled: Boolean(settings.maintenance?.enabled), title: String(settings.maintenance?.title || 'در حال به‌روزرسانی').slice(0, 80), message: String(settings.maintenance?.message || 'لطفاً کمی بعد دوباره تلاش کنید.').slice(0, 1500) },
 });
 
-export const publicSettings = (settings) => ({ appName: settings.appName, logoUrl: settings.logoUrl, defaultTheme: settings.defaultTheme, announcement: settings.announcement, maintenance: settings.maintenance, generalWaitingUrl: settings.generalWaitingUrl, generalWaitingVolume: settings.generalWaitingVolume });
+export const publicSettings = (settings) => ({
+  appName: settings.appName, logoUrl: settings.logoUrl, defaultTheme: settings.defaultTheme, announcement: settings.announcement, maintenance: settings.maintenance,
+  generalWaitingUrl: settings.generalWaitingUrl, generalWaitingVolume: settings.generalWaitingVolume,
+  showManagerLink: settings.showManagerLink, managerUrl: settings.showManagerLink ? `/${settings.adminPath}` : null,
+});
 export const adminTarget = (target, views = 0) => ({ ...target, access: { passwordEnabled: target.access.passwordEnabled, hasPassword: Boolean(target.access.passwordHash), userCanSetPassword: target.access.userCanSetPassword }, views });
 export const publicTarget = (target) => ({
   id: target.id, name: target.name, path: target.path, ratio: target.ratio, display: target.display, videoMode: target.videoMode, chromaKey: target.chromaKey,

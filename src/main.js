@@ -12,6 +12,7 @@ const elements = {
   appLogo: $('#app-logo'), appLogoFallback: $('#app-logo-fallback'), themeToggle: $('#theme-toggle'), themeColor: $('meta[name="theme-color"]'),
   installBanner: $('#install-banner'), installButton: $('#install-button'), installHint: $('#install-hint'), installDismiss: $('#install-dismiss'),
   installDialog: $('#install-dialog'), installDialogClose: $('#install-dialog-close'), installDialogDone: $('#install-dialog-done'),
+  managerLinkSlot: $('#manager-link-slot'),
 };
 
 let target;
@@ -99,6 +100,12 @@ const showAnnouncement = () => {
   elements.noticeClose.onclick = close;
   elements.noticeConfirm.onclick = close;
   elements.notice.showModal();
+};
+const applyManagerLink = (config) => {
+  elements.managerLinkSlot.replaceChildren();
+  if (!config.showManagerLink || !config.managerUrl) return;
+  const link = document.createElement('a'); link.className = 'manager-link'; link.href = config.managerUrl; link.textContent = 'مدیریت تصویرها و ویدئوها';
+  elements.managerLinkSlot.append(link);
 };
 const setState = (state) => {
   elements.arView.dataset.state = state;
@@ -238,6 +245,7 @@ const bootstrap = async () => {
     settings = await requestJson('/api/public/config');
     applyTheme(localStorage.getItem('ar-theme') || settings.defaultTheme || 'system');
     applyBrand(settings);
+    applyManagerLink(settings);
     if (settings.maintenance?.enabled) return showMaintenance(settings);
     try { await finishTargetLoad(await loadTarget()); }
     catch (error) {
