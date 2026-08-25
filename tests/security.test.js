@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createFailureLimiter, createSignedToken, hashPassword, isLikelyBot, passwordAccessVersion, readSignedToken, safeTokenEqual, verifyPassword } from '../server/lib/security.js';
 import { isValidAdminPath, normalizeSettings, normalizeTarget, publicSettings, publicTarget } from '../server/lib/model.js';
+import { adminCollection, collectionNeedsBuild, normalizeCollection, publicCollection } from '../server/lib/collection-model.js';
 
 describe('security primitives', () => {
   it('hashes passwords with a random salt and verifies without storing plaintext', async () => {
@@ -75,5 +76,22 @@ describe('public model', () => {
     const claimed = normalizeTarget({ ...claimable, access: { userCanSetPassword: true, passwordEnabled: true, passwordHash: 'hash' } });
     expect(claimed.access.userCanSetPassword).toBe(false);
     expect(claimed.access.passwordEnabled).toBe(true);
+  });
+});
+
+describe('collection model', () => {
+  it('keeps target order stable and requires a matching multi-target mind build', () => {
+    const draft = normalizeCollection({ id: 'c1', path: 'gallery', targetIds: ['t2', 't1'], maxTrack: 9 });
+    expect(draft.maxTrack).toBe(2);
+    expect(collectionNeedsBuild(draft)).toBe(true);
+    const built = normalizeCollection({ ...draft, mindUrl: '/collection.mind', compiledTargetIds: ['t2', 't1'] });
+    expect(collectionNeedsBuild(built)).toBe(false);
+    expect(adminCollection(built).access).not.toHaveProperty('passwordHash');
+  });
+
+  it('maps collection target indexes to public targets in compiled order', () => {
+    const collection = normalizeCollection({ id: 'c1', path: 'gallery', targetIds: ['t2', 't1'], mindUrl: '/collection.mind', compiledTargetIds: ['t2', 't1'] });
+    const targets = [normalizeTarget({ id: 't1', name: 'One' }), normalizeTarget({ id: 't2', name: 'Two' })];
+    expect(publicCollection(collection, targets).targets.map((target) => target.id)).toEqual(['t2', 't1']);
   });
 });

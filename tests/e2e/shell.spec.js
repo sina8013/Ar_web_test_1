@@ -81,3 +81,16 @@ test('keeps target cards compact and opens the full settings dialog', async ({ p
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   expect(await page.locator('body').innerText()).not.toMatch(/[۰-۹]/);
 });
+
+test('opens the collection builder with multi-target audio controls', async ({ page }) => {
+  await page.goto('/manager.html');
+  await page.getByRole('button', { name: 'کالکشن‌ها' }).click();
+  await expect(page.locator('#collections-tab')).toBeVisible();
+  await page.locator('#create-target-button').click();
+  await expect(page.locator('#collection-dialog')).toBeVisible();
+  await expect(page.locator('#collection-target-picker input')).not.toHaveCount(0);
+  await expect(page.locator('#collection-max-track')).toHaveValue('1');
+  await page.locator('#collection-max-track').selectOption('2');
+  await expect(page.locator('#collection-multi-policy-row')).toBeVisible();
+  await page.locator('#collection-close').click();
+});

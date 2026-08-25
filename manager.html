@@ -186,6 +186,14 @@
       </section>
       </div>
 
+      <div class="tab-panel" id="collections-tab" data-tab-panel="collections" hidden>
+        <section class="panel library-card">
+          <div class="section-title"><span class="section-num section-num--violet">◎</span><div><h2>کالکشن‌ها</h2><p id="collection-count">0 کالکشن ذخیره شده</p></div></div>
+          <div class="target-list" id="collection-list"></div>
+          <div class="empty-state" id="collection-empty" hidden><span aria-hidden="true">◎</span><h3>هنوز کالکشنی ساخته نشده</h3><p>دکمه + را بزنید و چند تارگت را در یک تجربه قرار دهید.</p></div>
+        </section>
+      </div>
+
       <div class="tab-panel" id="site-tab" data-tab-panel="site" hidden>
         <section class="panel site-settings-card">
           <div class="section-title"><span class="section-num">⚙</span><div><h2>تنظیمات سایت</h2><p>برند، اعلان، Maintenance، امنیت و Backup</p></div></div>
@@ -206,7 +214,21 @@
 
     <button class="create-fab" id="create-target-button" type="button" aria-label="افزودن تارگت جدید" title="افزودن تارگت جدید" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
 
-    <nav class="bottom-nav" id="bottom-nav" hidden><button class="is-active" type="button" data-tab="cards"><span>▦</span><b>کارت‌ها</b><em id="cards-tab-count">0</em></button><button type="button" data-tab="site"><span>⚙</span><b>تنظیمات</b></button></nav>
+    <nav class="bottom-nav" id="bottom-nav" hidden><button class="is-active" type="button" data-tab="cards"><span>▦</span><b>کارت‌ها</b><em id="cards-tab-count">0</em></button><button type="button" data-tab="collections"><span>◎</span><b>کالکشن‌ها</b><em id="collections-tab-count">0</em></button><button type="button" data-tab="site"><span>⚙</span><b>تنظیمات</b></button></nav>
+
+    <dialog class="settings-dialog collection-dialog" id="collection-dialog">
+      <form id="collection-form">
+        <header class="dialog-header"><div><span class="manager-kicker">Collection Builder</span><h2 id="collection-dialog-title">کالکشن جدید</h2></div><button class="qr-close" id="collection-close" type="button" aria-label="بستن">×</button></header>
+        <div class="settings-scroll">
+          <section class="settings-section"><h3>مشخصات کالکشن</h3><div class="field-grid"><label class="name-field"><span>نام نمایشی</span><input id="collection-name" maxlength="80" required /></label><label class="name-field"><span>نام لینک یکتا</span><div class="path-input"><span>?collection=</span><input id="collection-path" dir="ltr" minlength="2" maxlength="64" required /></div></label></div><label class="name-field"><span>تصویر صفحه Waiting</span><input id="collection-cover" type="file" accept="image/jpeg,image/png,image/webp" /></label></section>
+          <section class="settings-section"><h3>تارگت‌های عضو</h3><p class="hint">ترتیب نمایش این فهرست، ترتیب تارگت‌ها داخل فایل Mind است.</p><div class="collection-target-picker" id="collection-target-picker"></div></section>
+          <section class="settings-section"><h3>رهگیری هم‌زمان</h3><label class="select-control"><span>maxTrack</span><select id="collection-max-track"><option value="1">1 تارگت</option><option value="2">2 تارگت</option><option value="3">3 تارگت</option><option value="4">4 تارگت</option></select></label><p class="hint">برای عملکرد بهتر موبایل معمولاً 1 یا 2 انتخاب شود.</p></section>
+          <section class="settings-section"><h3>صدای تجربه AR</h3><div class="field-grid"><label class="select-control"><span>منبع صدا</span><select id="collection-audio-source"><option value="none">بی‌صدا</option><option value="video">صدای ویدئوها</option><option value="custom">صدای ثابت آپلودی</option></select></label><label class="select-control"><span>رفتار صدای ثابت</span><select id="collection-audio-trigger"><option value="always">از شروع تجربه پخش شود</option><option value="target-stop">با تارگت پخش و با خروج قطع شود</option><option value="target-continue">با اولین تارگت پخش شود و قطع نشود</option></select></label></div><div class="file-setting" id="collection-custom-audio-row"><label>فایل صدای ثابت<input id="collection-custom-audio" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg" /></label><span id="collection-custom-audio-current"></span><label class="check-row"><input id="collection-remove-audio" type="checkbox" /><span>حذف فایل فعلی</span></label></div><label class="select-control" id="collection-multi-policy-row"><span>مدیریت صدا در رهگیری چندتایی</span><select id="collection-multi-policy"><option value="latest">فقط آخرین تارگت شناسایی‌شده</option><option value="largest">فقط نزدیک‌ترین یا بزرگ‌ترین تارگت</option><option value="handoff">انتقال صدا بعد از خروج تارگت فعال</option><option value="all">پخش هم‌زمان همه صداها</option></select></label><label class="range-control range-control--static"><span>بلندی صدا</span><output id="collection-volume-output">100%</output><input id="collection-volume" type="range" min="0" max="1" step="0.05" value="1" /></label></section>
+          <section class="settings-section"><h3>رمز کالکشن</h3><label class="check-row"><input id="collection-password-enabled" type="checkbox" /><span>کالکشن با رمز باز شود</span></label><label class="check-row"><input id="collection-user-password" type="checkbox" /><span>اولین کاربر رمز دلخواه را تعیین کند</span></label><label class="name-field"><span>رمز</span><input id="collection-password" type="password" minlength="6" autocomplete="new-password" placeholder="حداقل 6 کاراکتر" /></label><button class="danger-button" id="collection-remove-password" type="button" hidden>حذف رمز کالکشن</button></section>
+        </div>
+        <footer class="settings-footer"><button class="danger-button" id="collection-delete" type="button" hidden>حذف کالکشن</button><button class="save-button" type="submit">ذخیره کالکشن</button></footer>
+      </form>
+    </dialog>
 
     <!-- ===== QR dialog ===== -->
     <dialog class="qr-dialog" id="qr-dialog">

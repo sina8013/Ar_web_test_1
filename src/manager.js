@@ -28,6 +28,13 @@ const elements = {
   restoreBackup: $('#restore-backup'), downloadBackup: $('#download-backup'), themeColor: $('meta[name="theme-color"]'),
   managerAppName: $('#manager-app-name'), managerAppLogo: $('#manager-app-logo'), managerLogoFallback: $('#manager-logo-fallback'),
   createDialog: $('#create-target-dialog'), createOpen: $('#create-target-button'), createClose: $('#create-target-close'),
+  collectionList: $('#collection-list'), collectionEmpty: $('#collection-empty'), collectionCount: $('#collection-count'), collectionTabCount: $('#collections-tab-count'),
+  collectionDialog: $('#collection-dialog'), collectionForm: $('#collection-form'), collectionDialogTitle: $('#collection-dialog-title'), collectionClose: $('#collection-close'),
+  collectionName: $('#collection-name'), collectionPath: $('#collection-path'), collectionCover: $('#collection-cover'), collectionTargetPicker: $('#collection-target-picker'),
+  collectionMaxTrack: $('#collection-max-track'), collectionAudioSource: $('#collection-audio-source'), collectionAudioTrigger: $('#collection-audio-trigger'), collectionMultiPolicy: $('#collection-multi-policy'),
+  collectionMultiPolicyRow: $('#collection-multi-policy-row'), collectionCustomAudioRow: $('#collection-custom-audio-row'), collectionCustomAudio: $('#collection-custom-audio'), collectionCustomAudioCurrent: $('#collection-custom-audio-current'),
+  collectionRemoveAudio: $('#collection-remove-audio'), collectionVolume: $('#collection-volume'), collectionVolumeOutput: $('#collection-volume-output'),
+  collectionPasswordEnabled: $('#collection-password-enabled'), collectionUserPassword: $('#collection-user-password'), collectionPassword: $('#collection-password'), collectionRemovePassword: $('#collection-remove-password'), collectionDelete: $('#collection-delete'),
 };
 
 let csrf = '';
@@ -35,7 +42,11 @@ let targets = [];
 let filteredTargets = [];
 let renderedCount = 0;
 let editingTarget = null;
+let collections = [];
+let editingCollection = null;
+let activeTab = 'cards';
 let currentQrUrl = '';
+let currentQrName = 'target';
 let settings = {};
 let toastTimer;
 const pageSize = 12;
@@ -129,7 +140,7 @@ const updateVideoMode = () => {
   elements.video.required = !alpha; elements.webm.required = alpha; elements.mov.required = alpha;
 };
 elements.form.querySelectorAll('[name="videoMode"]').forEach((input) => input.addEventListener('change', updateVideoMode));
-elements.createOpen.addEventListener('click', () => elements.createDialog.showModal());
+elements.createOpen.addEventListener('click', () => activeTab === 'collections' ? openCollectionDialog() : elements.createDialog.showModal());
 elements.createClose.addEventListener('click', () => elements.createDialog.close());
 closeOnBackdrop(elements.createDialog);
 const imageFromFile = async (file) => { const image = new Image(); const url = URL.createObjectURL(file); image.src = url; await image.decode(); URL.revokeObjectURL(url); return image; };
@@ -173,15 +184,15 @@ const updateFade = bindRange(elements.fadeDuration, elements.fadeOutput, (v) => 
 const updateConditionalRows = () => { elements.customAudioRow.hidden = elements.audioSource.value !== 'custom'; elements.waitingAudioRow.hidden = elements.waitingMode.value !== 'custom'; };
 elements.audioSource.addEventListener('change', updateConditionalRows); elements.waitingMode.addEventListener('change', updateConditionalRows);
 
-const shareUrl = (item) => `${location.origin}/ar?name=${encodeURIComponent(item.path)}`;
-const showQr = async (item) => {
+const shareUrl = (item, collection = false) => `${location.origin}/ar?${collection ? 'collection' : 'name'}=${encodeURIComponent(item.path)}`;
+const showQr = async (item, collection = false) => {
   if (!item.path) return showToast('Name لینک کامل نیست.', true);
-  currentQrUrl = shareUrl(item); elements.qrTitle.textContent = `QR ${item.name}`; elements.qrUrl.textContent = currentQrUrl; elements.qrOpen.href = currentQrUrl;
+  currentQrUrl = shareUrl(item, collection); currentQrName = item.path; elements.qrTitle.textContent = `QR ${item.name}`; elements.qrUrl.textContent = currentQrUrl; elements.qrOpen.href = currentQrUrl;
   await QRCode.toCanvas(elements.qrCanvas, currentQrUrl, { width: 320, margin: 2, errorCorrectionLevel: 'H', color: { dark: '#0b0d12', light: '#ffffff' } });
   elements.qrDialog.showModal();
 };
 elements.qrClose.addEventListener('click', () => elements.qrDialog.close()); closeOnBackdrop(elements.qrDialog);
-elements.qrDownload.addEventListener('click', () => { const link = document.createElement('a'); link.download = `ar-qr-${editingTarget?.path || 'target'}.png`; link.href = elements.qrCanvas.toDataURL('image/png'); link.click(); });
+elements.qrDownload.addEventListener('click', () => { const link = document.createElement('a'); link.download = `ar-qr-${currentQrName}.png`; link.href = elements.qrCanvas.toDataURL('image/png'); link.click(); });
 const openSettings = (item) => {
   editingTarget = item; const display = item.display || {}; const audio = item.audio || {}; const waiting = item.waiting || {};
   elements.dialogTitle.textContent = `تنظیمات «${item.name}»`; elements.dialogName.value = item.name || ''; elements.dialogPath.value = item.path || ''; elements.dialogActive.checked = Boolean(item.active); elements.dialogActive.disabled = Boolean(item.active);
@@ -246,6 +257,81 @@ async function loadTargets() {
   catch (error) { showToast(error.message, true); }
 }
 
+const updateCollectionAudioRows = () => {
+  const custom = elements.collectionAudioSource.value === 'custom';
+  elements.collectionCustomAudioRow.hidden = !custom; elements.collectionAudioTrigger.disabled = !custom;
+  elements.collectionMultiPolicyRow.hidden = elements.collectionAudioSource.value !== 'video' || Number(elements.collectionMaxTrack.value) <= 1;
+};
+elements.collectionAudioSource.addEventListener('change', updateCollectionAudioRows);
+elements.collectionMaxTrack.addEventListener('change', updateCollectionAudioRows);
+elements.collectionVolume.addEventListener('input', () => { elements.collectionVolumeOutput.textContent = `${Math.round(Number(elements.collectionVolume.value) * 100)}%`; });
+const selectedCollectionTargetIds = () => [...elements.collectionTargetPicker.querySelectorAll('input:checked')].map((input) => input.value);
+const renderCollectionTargetPicker = (selectedIds = []) => {
+  const selected = new Set(selectedIds); const ordered = [...selectedIds.map((id) => targets.find((item) => item.id === id)).filter(Boolean), ...targets.filter((item) => !selected.has(item.id))];
+  elements.collectionTargetPicker.replaceChildren(...ordered.map((item) => {
+    const label = document.createElement('label'); label.className = 'collection-target-option';
+    const input = document.createElement('input'); input.type = 'checkbox'; input.value = item.id; input.checked = selected.has(item.id);
+    const image = document.createElement('img'); image.src = item.imageUrl; image.alt = ''; image.loading = 'lazy';
+    const text = document.createElement('span'); const strong = document.createElement('strong'); strong.textContent = item.name; const small = document.createElement('small'); small.textContent = `?name=${item.path}`; text.append(strong, small); label.append(input, image, text); return label;
+  }));
+};
+const openCollectionDialog = (item = null) => {
+  editingCollection = item; elements.collectionForm.reset(); elements.collectionDialogTitle.textContent = item ? `تنظیمات «${item.name}»` : 'کالکشن جدید';
+  elements.collectionName.value = item?.name || ''; elements.collectionPath.value = item?.path || ''; elements.collectionCover.required = !item;
+  elements.collectionMaxTrack.value = String(item?.maxTrack || 1); elements.collectionAudioSource.value = item?.audio?.source || 'video'; elements.collectionAudioTrigger.value = item?.audio?.trigger || 'target-stop'; elements.collectionMultiPolicy.value = item?.audio?.multiPolicy || 'latest';
+  elements.collectionVolume.value = String(item?.audio?.volume ?? 1); elements.collectionVolume.dispatchEvent(new Event('input')); elements.collectionCustomAudioCurrent.textContent = item?.audio?.customUrl ? 'فایل فعلی ذخیره شده است' : 'فایلی ذخیره نشده';
+  elements.collectionPasswordEnabled.checked = Boolean(item?.access?.passwordEnabled); elements.collectionUserPassword.checked = Boolean(item?.access?.userCanSetPassword); elements.collectionPassword.value = item?.access?.hasPassword ? '******' : '';
+  elements.collectionPasswordEnabled.disabled = elements.collectionUserPassword.checked; elements.collectionPassword.disabled = elements.collectionUserPassword.checked;
+  elements.collectionRemovePassword.hidden = !item?.access?.hasPassword; elements.collectionDelete.hidden = !item; renderCollectionTargetPicker(item?.targetIds || []); updateCollectionAudioRows(); elements.collectionDialog.showModal();
+};
+elements.collectionClose.addEventListener('click', () => elements.collectionDialog.close()); closeOnBackdrop(elements.collectionDialog);
+elements.collectionUserPassword.addEventListener('change', () => {
+  if (elements.collectionUserPassword.checked && editingCollection?.access?.hasPassword) { elements.collectionUserPassword.checked = false; return showToast('ابتدا رمز فعلی کالکشن را حذف کنید.', true); }
+  if (elements.collectionUserPassword.checked) elements.collectionPasswordEnabled.checked = false;
+  elements.collectionPasswordEnabled.disabled = elements.collectionUserPassword.checked; elements.collectionPassword.disabled = elements.collectionUserPassword.checked;
+});
+elements.collectionForm.addEventListener('submit', async (event) => {
+  event.preventDefault(); const targetIds = selectedCollectionTargetIds(); if (!targetIds.length) return showToast('حداقل یک تارگت انتخاب کنید.', true);
+  if (!confirmAction(`کالکشن «${elements.collectionName.value.trim()}» ذخیره شود؟`)) return;
+  const form = new FormData();
+  [['name', elements.collectionName.value], ['path', elements.collectionPath.value.trim().toLowerCase()], ['targetIds', JSON.stringify(targetIds)], ['maxTrack', elements.collectionMaxTrack.value], ['audioSource', elements.collectionAudioSource.value], ['audioTrigger', elements.collectionAudioTrigger.value], ['multiAudioPolicy', elements.collectionMultiPolicy.value], ['audioVolume', elements.collectionVolume.value], ['removeCustomAudio', elements.collectionRemoveAudio.checked], ['passwordEnabled', elements.collectionPasswordEnabled.checked], ['userCanSetPassword', elements.collectionUserPassword.checked], ['password', elements.collectionPassword.value]].forEach(([key, value]) => form.append(key, String(value)));
+  if (elements.collectionCover.files[0]) form.append('cover', elements.collectionCover.files[0]); if (elements.collectionCustomAudio.files[0]) form.append('customAudio', elements.collectionCustomAudio.files[0]);
+  try { await request(editingCollection ? `/api/collections/${editingCollection.id}/settings` : '/api/collections', { method: 'POST', body: form }); elements.collectionDialog.close(); showToast(editingCollection ? 'تنظیمات کالکشن ذخیره شد.' : 'کالکشن ساخته شد؛ اکنون فایل Mind را Build کنید.'); await loadCollections(); }
+  catch (error) { showToast(error.message, true); }
+});
+elements.collectionRemovePassword.addEventListener('click', async () => {
+  if (!editingCollection || !confirmAction(`رمز کالکشن «${editingCollection.name}» حذف شود؟`)) return;
+  try { const updated = await request(`/api/collections/${editingCollection.id}/password`, { method: 'DELETE' }); editingCollection = updated; elements.collectionPasswordEnabled.checked = false; elements.collectionUserPassword.checked = false; elements.collectionPassword.value = ''; elements.collectionRemovePassword.hidden = true; showToast('رمز کالکشن حذف شد.'); await loadCollections(); } catch (error) { showToast(error.message, true); }
+});
+elements.collectionDelete.addEventListener('click', async () => {
+  if (!editingCollection || !confirmAction(`کالکشن «${editingCollection.name}» و فایل‌های اختصاصی آن حذف شود؟`)) return;
+  try { await request(`/api/collections/${editingCollection.id}`, { method: 'DELETE' }); elements.collectionDialog.close(); showToast('کالکشن حذف شد.'); await loadCollections(); } catch (error) { showToast(error.message, true); }
+});
+const imageFromUrl = async (url) => { const response = await fetch(url, { credentials: 'same-origin' }); if (!response.ok) throw new Error('تصویر یکی از تارگت‌ها دریافت نشد.'); return imageFromFile(await response.blob()); };
+const buildCollectionMind = async (item, button) => {
+  if (!confirmAction(`فایل Mind کالکشن «${item.name}» با ${item.targetIds.length.toLocaleString('en-US')} تارگت ساخته شود؟`)) return;
+  const original = button.textContent; button.disabled = true; button.textContent = 'در حال ساخت…';
+  try {
+    const orderedTargets = item.targetIds.map((id) => targets.find((target) => target.id === id)); if (orderedTargets.some((target) => !target)) throw new Error('یکی از تارگت‌های عضو پیدا نشد.');
+    const [{ Compiler }, images] = await Promise.all([import('mind-ar/dist/mindar-image.prod.js'), Promise.all(orderedTargets.map((target) => imageFromUrl(target.imageUrl)))]);
+    const compiler = new Compiler(); await compiler.compileImageTargets(images, (progress) => { button.textContent = `ساخت ${Math.round(progress * 100)}%`; });
+    const form = new FormData(); form.append('targetIds', JSON.stringify(item.targetIds)); form.append('mind', new Blob([compiler.exportData()], { type: 'application/octet-stream' }), 'collection.mind');
+    await request(`/api/collections/${item.id}/build`, { method: 'POST', body: form }); showToast('فایل Mind کالکشن با موفقیت ساخته شد.'); await loadCollections();
+  } catch (error) { showToast(error.message, true); } finally { button.disabled = false; button.textContent = original; }
+};
+const createCollectionCard = (item) => {
+  const card = document.createElement('article'); card.className = 'target-card'; const preview = document.createElement('img'); preview.src = item.coverUrl; preview.alt = item.name; preview.loading = 'lazy';
+  const info = document.createElement('div'); info.className = 'target-info'; const title = document.createElement('strong'); title.textContent = item.name; const meta = document.createElement('small'); meta.textContent = `?collection=${item.path} · ${item.targetIds.length.toLocaleString('en-US')} تارگت · maxTrack ${item.maxTrack}`;
+  const status = document.createElement('span'); status.className = `collection-status${item.needsBuild ? ' needs-build' : ''}`; status.textContent = item.needsBuild ? 'نیازمند Build' : 'Mind آماده'; info.append(title, meta, status);
+  if (item.access?.passwordEnabled) { const lock = document.createElement('span'); lock.className = 'password-lock'; lock.textContent = '🔒'; info.append(lock); }
+  const actions = document.createElement('div'); actions.className = 'target-actions'; const qr = document.createElement('button'); qr.type = 'button'; qr.textContent = 'QR'; qr.disabled = item.needsBuild; qr.addEventListener('click', () => showQr(item, true));
+  const build = document.createElement('button'); build.type = 'button'; build.textContent = 'Build Mind'; build.addEventListener('click', () => buildCollectionMind(item, build)); const configure = document.createElement('button'); configure.type = 'button'; configure.textContent = 'تنظیمات'; configure.addEventListener('click', () => openCollectionDialog(item)); actions.append(qr, build, configure); card.append(preview, info, actions); return card;
+};
+async function loadCollections() {
+  try { collections = await request('/api/collections'); elements.collectionList.replaceChildren(...collections.map(createCollectionCard)); elements.collectionEmpty.hidden = collections.length > 0; elements.collectionCount.textContent = `${collections.length.toLocaleString('en-US')} کالکشن ذخیره شده`; elements.collectionTabCount.textContent = collections.length.toLocaleString('en-US'); }
+  catch (error) { showToast(error.message, true); }
+}
+
 const fillSettings = (config) => {
   settings = config; elements.appName.value = config.appName || 'AR Studio'; elements.defaultTheme.value = config.defaultTheme || 'system'; elements.logoCurrent.textContent = config.logoUrl ? 'لوگوی فعلی ذخیره شده' : 'لوگویی ذخیره نشده'; elements.removeLogo.checked = false; elements.siteLogo.value = '';
   elements.managerAppName.textContent = config.appName || 'AR Studio';
@@ -282,15 +368,19 @@ elements.restoreBackup.addEventListener('click', async () => {
 });
 elements.downloadBackup.addEventListener('click', (event) => { if (!confirmAction('یک Backup کامل از تنظیمات و فایل‌ها دانلود شود؟')) event.preventDefault(); });
 const switchTab = (name) => {
+  activeTab = name;
   document.querySelectorAll('[data-tab-panel]').forEach((panel) => { panel.hidden = panel.dataset.tabPanel !== name; panel.classList.toggle('is-active', panel.dataset.tabPanel === name); });
   document.querySelectorAll('[data-tab]').forEach((button) => button.classList.toggle('is-active', button.dataset.tab === name));
+  elements.createOpen.hidden = name === 'site';
+  elements.createOpen.setAttribute('aria-label', name === 'collections' ? 'افزودن کالکشن جدید' : 'افزودن تارگت جدید');
   scrollTo({ top: 0, behavior: 'smooth' });
 };
 elements.bottomNav.querySelectorAll('[data-tab]').forEach((button) => button.addEventListener('click', () => switchTab(button.dataset.tab)));
 
 const initializeManager = async (status) => {
-  showManager(status); const [loadedTargets, loadedSettings] = await Promise.all([request('/api/targets'), request('/api/settings')]); targets = loadedTargets; fillSettings(loadedSettings);
+  showManager(status); const [loadedTargets, loadedCollections, loadedSettings] = await Promise.all([request('/api/targets'), request('/api/collections'), request('/api/settings')]); targets = loadedTargets; collections = loadedCollections; fillSettings(loadedSettings);
   elements.count.textContent = `${targets.length.toLocaleString('en-US')} کارت ذخیره شده`; elements.tabCount.textContent = targets.length.toLocaleString('en-US'); applySearch();
+  elements.collectionList.replaceChildren(...collections.map(createCollectionCard)); elements.collectionEmpty.hidden = collections.length > 0; elements.collectionCount.textContent = `${collections.length.toLocaleString('en-US')} کالکشن ذخیره شده`; elements.collectionTabCount.textContent = collections.length.toLocaleString('en-US');
 };
 const bootstrap = async () => {
   applyTheme(localStorage.getItem('ar-manager-theme') || 'dark', false); updateVideoMode();

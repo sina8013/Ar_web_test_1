@@ -1,5 +1,5 @@
-const CACHE = 'ar-studio-shell-v3';
-const CORE = ['/', '/manager.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
+const CACHE = 'ar-studio-shell-v4';
+const CORE = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
 
 const cacheShell = async () => {
   const cache = await caches.open(CACHE);
@@ -18,7 +18,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  if (url.origin !== location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/managed-targets/') || url.pathname.startsWith('/general-media/')) return;
+  if (url.origin !== location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/managed-targets/') || url.pathname.startsWith('/managed-collections/') || url.pathname.startsWith('/general-media/')) return;
   if (event.request.mode === 'navigate') {
     event.respondWith(fetch(event.request).then((response) => { const copy = response.clone(); caches.open(CACHE).then((cache) => cache.put(event.request, copy)); return response; }).catch(() => caches.match(event.request).then((cached) => cached || caches.match('/'))));
     return;

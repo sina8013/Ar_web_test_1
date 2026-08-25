@@ -4,13 +4,16 @@ import multer from 'multer';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { adminCollection, collectionNeedsBuild, normalizeCollection, normalizeCollectionAudio, publicCollection } from './server/lib/collection-model.js';
 
 const root = process.cwd();
 const dataDirectory = path.join(root, 'data');
 const mediaDirectory = path.join(root, 'public', 'managed-targets');
 const manifestPath = path.join(dataDirectory, 'targets.json');
 const settingsPath = path.join(dataDirectory, 'settings.json');
+const collectionsPath = path.join(dataDirectory, 'collections.json');
 const generalMediaDirectory = path.join(root, 'public', 'general-media');
+const collectionMediaDirectory = path.join(root, 'public', 'managed-collections');
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 100 * 1024 * 1024, files: 6 },
@@ -83,6 +86,13 @@ const saveTargets = async (targets) => {
   await mkdir(dataDirectory, { recursive: true });
   await writeFile(manifestPath, JSON.stringify(targets, null, 2));
 };
+const readCollections = async () => {
+  try { return JSON.parse(await readFile(collectionsPath, 'utf8')).map(normalizeCollection); } catch { return []; }
+};
+const saveCollections = async (collections) => {
+  await mkdir(dataDirectory, { recursive: true }); await writeFile(collectionsPath, JSON.stringify(collections.map(normalizeCollection), null, 2));
+};
+const parseTargetIds = (value) => { try { return [...new Set(JSON.parse(String(value || '[]')).filter((id) => typeof id === 'string'))].slice(0, 30); } catch { return []; } };
 const sendJson = (response, status, body) => {
   response.statusCode = status;
   response.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -135,6 +145,15 @@ const attachApi = (app) => {
     if (target.access.userCanSetPassword) return sendJson(response, 428, { passwordSetupRequired: true, name: target.name });
     return sendJson(response, 200, publicDevTarget(target));
   });
+  app.use('/api/public/collection', async (request, response) => {
+    const url = new URL(request.url, 'http://localhost');
+    if (request.method === 'POST' && ['/unlock', '/claim-password'].includes(url.pathname)) return sendJson(response, 200, { ok: true });
+    const collection = (await readCollections()).find((item) => item.path === normalizePath(url.searchParams.get('collection')));
+    if (!collection) return sendJson(response, 404, { error: 'لینک کالکشن معتبر نیست.' });
+    if (collectionNeedsBuild(collection)) return sendJson(response, 409, { error: 'فایل Mind کالکشن هنوز ساخته نشده است.' });
+    if (collection.access.userCanSetPassword) return sendJson(response, 428, { passwordSetupRequired: true, name: collection.name });
+    return sendJson(response, 200, publicCollection(collection, await readTargets()));
+  });
   app.use('/api/settings', async (request, response) => {
     try {
       if (request.method === 'GET') return sendJson(response, 200, await readSettings());
@@ -162,6 +181,37 @@ const attachApi = (app) => {
           await saveSettings(settings); return sendJson(response, 200, settings);
         } catch (uploadError) { return sendJson(response, 500, { error: uploadError.message }); }
       });
+      return sendJson(response, 405, { error: 'متد پشتیبانی نمی‌شود.' });
+    } catch (error) { return sendJson(response, 500, { error: error.message }); }
+  });
+  app.use('/api/collections', async (request, response) => {
+    try {
+      const url = new URL(request.url, 'http://localhost'); const segments = url.pathname.split('/').filter(Boolean); const id = segments[0];
+      if (request.method === 'GET' && url.pathname === '/') return sendJson(response, 200, (await readCollections()).map(adminCollection));
+      if (request.method === 'POST' && url.pathname === '/') return upload.fields([{ name: 'cover', maxCount: 1 }, { name: 'customAudio', maxCount: 1 }])(request, response, async (error) => {
+        if (error) return sendJson(response, 400, { error: error.message });
+        const cover = request.files?.cover?.[0]; if (!cover) return sendJson(response, 400, { error: 'تصویر Waiting لازم است.' });
+        const targetIds = parseTargetIds(request.body.targetIds); if (!targetIds.length) return sendJson(response, 400, { error: 'تارگت انتخاب کنید.' });
+        const collections = await readCollections(); const collectionPath = normalizePath(request.body.path); if (collections.some((item) => item.path === collectionPath)) return sendJson(response, 409, { error: 'Name تکراری است.' });
+        const collectionId = randomUUID(); const directory = path.join(collectionMediaDirectory, collectionId); await mkdir(directory, { recursive: true }); const coverName = `cover${extensionFor(cover, '.jpg')}`; await writeFile(path.join(directory, coverName), cover.buffer);
+        const audio = normalizeCollectionAudio({ source: request.body.audioSource, trigger: request.body.audioTrigger, multiPolicy: request.body.multiAudioPolicy, volume: request.body.audioVolume }); const customAudio = request.files?.customAudio?.[0]; if (customAudio) { const filename = `experience-audio${extensionFor(customAudio, '.mp3')}`; await writeFile(path.join(directory, filename), customAudio.buffer); audio.customUrl = `/managed-collections/${collectionId}/${filename}`; }
+        const password = String(request.body.password || ''); const access = { passwordEnabled: request.body.passwordEnabled === 'true' && Boolean(password), passwordHash: password ? `dev:${password}` : null, userCanSetPassword: request.body.userCanSetPassword === 'true' };
+        const collection = normalizeCollection({ id: collectionId, name: request.body.name, path: collectionPath, targetIds, maxTrack: request.body.maxTrack, coverUrl: `/managed-collections/${collectionId}/${coverName}`, audio, access }); await saveCollections([collection, ...collections]); return sendJson(response, 201, adminCollection(collection));
+      });
+      if (request.method === 'POST' && id && segments[1] === 'settings') return upload.fields([{ name: 'cover', maxCount: 1 }, { name: 'customAudio', maxCount: 1 }])(request, response, async (error) => {
+        if (error) return sendJson(response, 400, { error: error.message }); const collections = await readCollections(); const existing = collections.find((item) => item.id === id); if (!existing) return sendJson(response, 404, { error: 'کالکشن پیدا نشد.' });
+        const targetIds = parseTargetIds(request.body.targetIds); const changed = targetIds.length !== existing.targetIds.length || targetIds.some((value, index) => value !== existing.targetIds[index]); const directory = path.join(collectionMediaDirectory, id); await mkdir(directory, { recursive: true });
+        let coverUrl = existing.coverUrl; const cover = request.files?.cover?.[0]; if (cover) { const filename = `cover${extensionFor(cover, '.jpg')}`; await writeFile(path.join(directory, filename), cover.buffer); coverUrl = `/managed-collections/${id}/${filename}`; }
+        const audio = normalizeCollectionAudio({ ...existing.audio, source: request.body.audioSource, trigger: request.body.audioTrigger, multiPolicy: request.body.multiAudioPolicy, volume: request.body.audioVolume }); const customAudio = request.files?.customAudio?.[0]; if (customAudio) { const filename = `experience-audio${extensionFor(customAudio, '.mp3')}`; await writeFile(path.join(directory, filename), customAudio.buffer); audio.customUrl = `/managed-collections/${id}/${filename}`; }
+        const password = String(request.body.password || ''); const access = password && password !== '******' ? { passwordEnabled: true, passwordHash: `dev:${password}`, userCanSetPassword: false } : existing.access;
+        const updated = normalizeCollection({ ...existing, name: request.body.name, path: request.body.path, targetIds, maxTrack: request.body.maxTrack, coverUrl, audio, access, mindUrl: changed ? null : existing.mindUrl, compiledTargetIds: changed ? [] : existing.compiledTargetIds }); await saveCollections(collections.map((item) => item.id === id ? updated : item)); return sendJson(response, 200, adminCollection(updated));
+      });
+      if (request.method === 'POST' && id && segments[1] === 'build') return upload.single('mind')(request, response, async (error) => {
+        if (error || !request.file) return sendJson(response, 400, { error: error?.message || 'Mind لازم است.' }); const collections = await readCollections(); const existing = collections.find((item) => item.id === id); if (!existing) return sendJson(response, 404, { error: 'کالکشن پیدا نشد.' });
+        const directory = path.join(collectionMediaDirectory, id); await mkdir(directory, { recursive: true }); await writeFile(path.join(directory, 'collection.mind'), request.file.buffer); const updated = normalizeCollection({ ...existing, mindUrl: `/managed-collections/${id}/collection.mind`, compiledTargetIds: existing.targetIds }); await saveCollections(collections.map((item) => item.id === id ? updated : item)); return sendJson(response, 200, adminCollection(updated));
+      });
+      if (request.method === 'DELETE' && id && segments[1] === 'password') { const collections = await readCollections(); const existing = collections.find((item) => item.id === id); if (!existing) return sendJson(response, 404, { error: 'کالکشن پیدا نشد.' }); const updated = normalizeCollection({ ...existing, access: {} }); await saveCollections(collections.map((item) => item.id === id ? updated : item)); return sendJson(response, 200, adminCollection(updated)); }
+      if (request.method === 'DELETE' && id && segments.length === 1) { const collections = await readCollections(); await saveCollections(collections.filter((item) => item.id !== id)); await rm(path.join(collectionMediaDirectory, id), { recursive: true, force: true }); return sendJson(response, 200, { ok: true }); }
       return sendJson(response, 405, { error: 'متد پشتیبانی نمی‌شود.' });
     } catch (error) { return sendJson(response, 500, { error: error.message }); }
   });

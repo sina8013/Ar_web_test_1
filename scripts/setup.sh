@@ -24,7 +24,7 @@ npm ci --ignore-scripts
 echo "[3/5] Building production assets..."
 npm run build
 echo "[4/5] Preparing persistent storage and logs..."
-mkdir -p storage/managed-targets storage/general backups logs
+mkdir -p storage/managed-targets storage/managed-collections storage/general backups logs
 if [ ! -f storage/targets.json ]; then cp data/targets.json storage/targets.json; fi
 if [ -d public/managed-targets ]; then
   cp -Rn public/managed-targets/. storage/managed-targets/

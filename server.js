@@ -19,6 +19,7 @@ import {
   adminTarget, clamp, isValidAdminPath, isValidPath, normalizeAccess, normalizeAudio, normalizeChromaKey, normalizeDisplay, normalizePath,
   normalizeSettings, normalizeTarget, normalizeVideoMode, normalizeWaiting, publicSettings, publicTarget,
 } from './server/lib/model.js';
+import { adminCollection, collectionNeedsBuild, normalizeCollection, normalizeCollectionAudio, publicCollection } from './server/lib/collection-model.js';
 
 const execFile = promisify(execFileCallback);
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
@@ -26,8 +27,10 @@ const port = Number(process.env.PORT || 3000);
 const host = process.env.HOST || '0.0.0.0';
 const storageRoot = path.resolve(process.env.STORAGE_DIR || path.join(projectRoot, 'storage'));
 const mediaRoot = path.join(storageRoot, 'managed-targets');
+const collectionMediaRoot = path.join(storageRoot, 'managed-collections');
 const generalRoot = path.join(storageRoot, 'general');
 const manifestPath = path.join(storageRoot, 'targets.json');
+const collectionsPath = path.join(storageRoot, 'collections.json');
 const settingsPath = path.join(storageRoot, 'settings.json');
 const authPath = path.join(storageRoot, 'auth.json');
 const analyticsPath = path.join(storageRoot, 'analytics.json');
@@ -41,7 +44,7 @@ if (!existsSync(path.join(distRoot, 'index.html'))) {
   process.exit(1);
 }
 
-await Promise.all([mkdir(mediaRoot, { recursive: true }), mkdir(generalRoot, { recursive: true }), mkdir(backupsRoot, { recursive: true })]);
+await Promise.all([mkdir(mediaRoot, { recursive: true }), mkdir(collectionMediaRoot, { recursive: true }), mkdir(generalRoot, { recursive: true }), mkdir(backupsRoot, { recursive: true })]);
 if (!existsSync(manifestPath)) {
   const seedManifest = path.join(projectRoot, 'data', 'targets.json');
   if (existsSync(seedManifest)) {
@@ -58,6 +61,10 @@ const atomicJsonWrite = async (file, value) => {
 };
 const readTargets = async () => JSON.parse(await readFile(manifestPath, 'utf8')).map(normalizeTarget);
 const saveTargets = (targets) => atomicJsonWrite(manifestPath, targets.map(normalizeTarget));
+const readCollections = async () => {
+  try { return JSON.parse(await readFile(collectionsPath, 'utf8')).map(normalizeCollection); } catch { return []; }
+};
+const saveCollections = (collections) => atomicJsonWrite(collectionsPath, collections.map(normalizeCollection));
 const readSettings = async () => {
   try { return normalizeSettings(JSON.parse(await readFile(settingsPath, 'utf8'))); } catch { return normalizeSettings(); }
 };
@@ -76,10 +83,28 @@ const extensionFor = (file, fallback) => {
   const extension = path.extname(file.originalname).toLowerCase();
   return /^\.[a-z0-9]{2,5}$/.test(extension) ? extension : fallback;
 };
+const parseTargetIds = (value) => {
+  try { return [...new Set(JSON.parse(String(value || '[]')).filter((id) => typeof id === 'string'))].slice(0, 30); } catch { return []; }
+};
+const collectionAccessFromRequest = async (existing, body) => {
+  const access = normalizeAccess(existing);
+  const password = String(body.password || '');
+  const userCanSetPassword = body.userCanSetPassword === 'true';
+  if (password && password !== '******') {
+    if (password.length < 6) throw Object.assign(new Error('رمز کالکشن باید حداقل 6 کاراکتر باشد.'), { statusCode: 400 });
+    access.passwordHash = await hashPassword(password); access.passwordEnabled = true; access.userCanSetPassword = false;
+  }
+  if (userCanSetPassword && access.passwordHash) throw Object.assign(new Error('برای سپردن تعیین رمز به کاربر، ابتدا رمز فعلی را حذف کنید.'), { statusCode: 400 });
+  if (body.passwordEnabled === 'true' && !userCanSetPassword && !access.passwordHash) throw Object.assign(new Error('برای فعال‌کردن رمز، رمز کالکشن را وارد کنید.'), { statusCode: 400 });
+  access.userCanSetPassword = userCanSetPassword;
+  access.passwordEnabled = userCanSetPassword ? false : body.passwordEnabled === 'true' && Boolean(access.passwordHash);
+  return normalizeAccess(access);
+};
 
 // Persist generated tokens and normalized fields for existing cards once.
 await saveTargets(await readTargets());
 if (!existsSync(settingsPath)) await saveSettings(normalizeSettings());
+if (!existsSync(collectionsPath)) await saveCollections([]);
 const initialAuth = await readAuth();
 if (!existsSync(authPath) || !initialAuth.sessionSecret) await saveAuth(initialAuth);
 
@@ -147,6 +172,13 @@ const hasTargetAccess = async (request, target, auth) => {
   const value = parseCookies(request.headers.cookie)[targetCookieName(target.id)];
   const token = readSignedToken(value, auth.sessionSecret);
   return token?.targetId === target.id && token.passwordVersion === passwordAccessVersion(target.access.passwordHash);
+};
+const hasCollectionAccess = async (request, collection, auth) => {
+  if (collection.access.userCanSetPassword && !collection.access.passwordHash) return false;
+  if (!collection.access.passwordEnabled) return true;
+  const value = parseCookies(request.headers.cookie)[targetCookieName(`collection:${collection.id}`)];
+  const token = readSignedToken(value, auth.sessionSecret);
+  return token?.collectionId === collection.id && token.passwordVersion === passwordAccessVersion(collection.access.passwordHash);
 };
 
 let analyticsQueue = Promise.resolve();
@@ -308,6 +340,67 @@ app.post('/api/public/target/claim-password', async (request, response, next) =>
   } catch (error) { if (error.statusCode) return response.status(error.statusCode).json({ error: error.message }); next(error); }
 });
 
+app.get('/api/public/collection', async (request, response, next) => {
+  try {
+    response.setHeader('Cache-Control', 'no-store');
+    const settings = await readSettings();
+    if (settings.maintenance.enabled) return response.status(503).json({ maintenance: true, settings: publicSettings(settings) });
+    const name = normalizePath(request.query.collection);
+    const collection = (await readCollections()).find((item) => item.path === name);
+    if (!collection) return response.status(404).json({ error: 'لینک کالکشن معتبر نیست.' });
+    if (collectionNeedsBuild(collection)) return response.status(409).json({ error: 'فایل Mind کالکشن هنوز ساخته نشده یا اعضای آن تغییر کرده‌اند.' });
+    if (collection.access.userCanSetPassword && !collection.access.passwordHash) return response.status(428).json({ passwordSetupRequired: true, name: collection.name, resource: 'collection' });
+    const auth = await readAuth();
+    if (!await hasCollectionAccess(request, collection, auth)) return response.status(423).json({ locked: true, name: collection.name, passwordEnabled: true, resource: 'collection' });
+    const targets = await readTargets();
+    const payload = publicCollection(collection, targets);
+    if (payload.targets.length !== collection.targetIds.length) return response.status(409).json({ error: 'یکی از تارگت‌های کالکشن حذف شده است؛ کالکشن را دوباره تنظیم و Build کنید.' });
+    response.json(payload);
+  } catch (error) { next(error); }
+});
+
+app.post('/api/public/collection/unlock', async (request, response, next) => {
+  try {
+    const name = normalizePath(request.body.collection);
+    const failureKey = `${clientAddress(request)}:collection:${name}`;
+    const lock = cardUnlockFailures.check(failureKey);
+    if (lock.blocked) { response.setHeader('Retry-After', String(lock.retryAfterSeconds)); return response.status(429).json({ error: 'این کالکشن به‌دلیل 5 رمز اشتباه برای 15 دقیقه قفل شده است.', retryAfterSeconds: lock.retryAfterSeconds }); }
+    const collection = (await readCollections()).find((item) => item.path === name);
+    if (!collection?.access.passwordEnabled) return response.status(404).json({ error: 'کالکشن پیدا نشد.' });
+    if (!await verifyPassword(request.body.password, collection.access.passwordHash)) {
+      const failure = cardUnlockFailures.fail(failureKey);
+      if (failure.blocked) { response.setHeader('Retry-After', String(failure.retryAfterSeconds)); return response.status(429).json({ error: 'کالکشن برای 15 دقیقه قفل شد.', retryAfterSeconds: failure.retryAfterSeconds }); }
+      return response.status(401).json({ error: `رمز کالکشن صحیح نیست. ${failure.remaining} تلاش باقی مانده است.` });
+    }
+    cardUnlockFailures.clear(failureKey);
+    const auth = await readAuth(); const maxAge = 7 * 24 * 60 * 60 * 1000;
+    const access = createSignedToken({ collectionId: collection.id, passwordVersion: passwordAccessVersion(collection.access.passwordHash), exp: Date.now() + maxAge }, auth.sessionSecret);
+    response.append('Set-Cookie', `${targetCookieName(`collection:${collection.id}`)}=${encodeURIComponent(access)}; ${cookieOptions({ maxAge })}`);
+    response.json({ ok: true });
+  } catch (error) { next(error); }
+});
+
+app.post('/api/public/collection/claim-password', async (request, response, next) => {
+  try {
+    const name = normalizePath(request.body.collection); const password = String(request.body.password || '');
+    if (password.length < 6) return response.status(400).json({ error: 'رمز کالکشن باید حداقل 6 کاراکتر باشد.' });
+    if (password !== String(request.body.passwordConfirm || '')) return response.status(400).json({ error: 'تکرار رمز کالکشن یکسان نیست.' });
+    let claimedCollection;
+    passwordClaimQueue = passwordClaimQueue.catch(() => undefined).then(async () => {
+      const collections = await readCollections(); const collection = collections.find((item) => item.path === name);
+      if (!collection) throw Object.assign(new Error('کالکشن پیدا نشد.'), { statusCode: 404 });
+      if (!collection.access.userCanSetPassword || collection.access.passwordHash) throw Object.assign(new Error('رمز این کالکشن قبلاً تعیین شده است.'), { statusCode: 409 });
+      claimedCollection = normalizeCollection({ ...collection, access: { passwordEnabled: true, passwordHash: await hashPassword(password), userCanSetPassword: false } });
+      await saveCollections(collections.map((item) => item.id === collection.id ? claimedCollection : item));
+    });
+    await passwordClaimQueue;
+    const auth = await readAuth(); const maxAge = 7 * 24 * 60 * 60 * 1000;
+    const access = createSignedToken({ collectionId: claimedCollection.id, passwordVersion: passwordAccessVersion(claimedCollection.access.passwordHash), exp: Date.now() + maxAge }, auth.sessionSecret);
+    response.append('Set-Cookie', `${targetCookieName(`collection:${claimedCollection.id}`)}=${encodeURIComponent(access)}; ${cookieOptions({ maxAge })}`);
+    response.status(201).json({ ok: true });
+  } catch (error) { if (error.statusCode) return response.status(error.statusCode).json({ error: error.message }); next(error); }
+});
+
 // Protect original media paths: an admin session or the card's current password cookie is required.
 app.get('/managed-targets/:id/:filename', async (request, response, next) => {
   try {
@@ -316,16 +409,33 @@ app.get('/managed-targets/:id/:filename', async (request, response, next) => {
     const filename = path.basename(request.params.filename);
     if (!target || filename !== request.params.filename) return response.status(404).end();
     const auth = await readAuth();
-    const publicAllowed = await hasTargetAccess(request, target, auth);
+    let publicAllowed = await hasTargetAccess(request, target, auth);
+    if (!publicAllowed) {
+      const collections = (await readCollections()).filter((collection) => collection.targetIds.includes(target.id));
+      for (const collection of collections) {
+        if (await hasCollectionAccess(request, collection, auth)) { publicAllowed = true; break; }
+      }
+    }
     if (!publicAllowed && !await hasAdminMediaAccess(request)) return response.status(403).end();
     response.setHeader('Cache-Control', 'private, max-age=3600');
     response.sendFile(path.join(mediaRoot, target.id, filename));
   } catch (error) { next(error); }
 });
+app.get('/managed-collections/:id/:filename', async (request, response, next) => {
+  try {
+    const collection = (await readCollections()).find((item) => item.id === request.params.id);
+    const filename = path.basename(request.params.filename);
+    if (!collection || filename !== request.params.filename) return response.status(404).end();
+    const auth = await readAuth();
+    if (!await hasCollectionAccess(request, collection, auth) && !await hasAdminMediaAccess(request)) return response.status(403).end();
+    response.setHeader('Cache-Control', 'private, max-age=3600');
+    response.sendFile(path.join(collectionMediaRoot, collection.id, filename));
+  } catch (error) { next(error); }
+});
 app.use('/general-media', express.static(generalRoot, { maxAge: '1h', fallthrough: false }));
 
 // Everything below this point is an authenticated manager API.
-app.use(['/api/settings', '/api/targets', '/api/admin/backup', '/api/admin/restore'], requireAdmin);
+app.use(['/api/settings', '/api/targets', '/api/collections', '/api/admin/backup', '/api/admin/restore'], requireAdmin);
 app.get('/api/settings', async (_request, response, next) => {
   try { response.json(await readSettings()); } catch (error) { next(error); }
 });
@@ -358,6 +468,79 @@ app.get('/api/targets', async (_request, response, next) => {
 });
 app.get('/api/targets/active', async (_request, response, next) => {
   try { const target = (await readTargets()).find((item) => item.active); response.json(target ? adminTarget(target) : null); } catch (error) { next(error); }
+});
+app.get('/api/collections', async (_request, response, next) => {
+  try { response.json((await readCollections()).map(adminCollection)); } catch (error) { next(error); }
+});
+app.post('/api/collections', upload.fields([{ name: 'cover', maxCount: 1 }, { name: 'customAudio', maxCount: 1 }]), async (request, response, next) => {
+  try {
+    const cover = request.files?.cover?.[0]; const customAudio = request.files?.customAudio?.[0];
+    if (!cover) return response.status(400).json({ error: 'تصویر Waiting کالکشن لازم است.' });
+    const collectionPath = normalizePath(request.body.path);
+    if (!isValidPath(collectionPath)) return response.status(400).json({ error: 'Name کالکشن معتبر نیست.' });
+    const collections = await readCollections();
+    if (collections.some((item) => item.path === collectionPath)) return response.status(409).json({ error: 'این Name کالکشن قبلاً استفاده شده است.' });
+    const targets = await readTargets(); const targetIds = parseTargetIds(request.body.targetIds);
+    if (!targetIds.length || targetIds.some((id) => !targets.some((target) => target.id === id))) return response.status(400).json({ error: 'حداقل یک تارگت معتبر انتخاب کنید.' });
+    const id = randomUUID(); const directory = path.join(collectionMediaRoot, id); await mkdir(directory, { recursive: true });
+    const coverName = `cover${extensionFor(cover, '.jpg')}`; await writeFile(path.join(directory, coverName), cover.buffer);
+    const audio = normalizeCollectionAudio({ source: request.body.audioSource, trigger: request.body.audioTrigger, multiPolicy: request.body.multiAudioPolicy, volume: request.body.audioVolume });
+    if (customAudio) { const filename = `experience-audio${extensionFor(customAudio, '.mp3')}`; await writeFile(path.join(directory, filename), customAudio.buffer); audio.customUrl = `/managed-collections/${id}/${filename}`; }
+    if (audio.source === 'custom' && !audio.customUrl) return response.status(400).json({ error: 'برای صدای ثابت، فایل صوتی آپلود کنید.' });
+    const access = await collectionAccessFromRequest({}, request.body);
+    const collection = normalizeCollection({ id, name: request.body.name, path: collectionPath, targetIds, maxTrack: request.body.maxTrack,
+      coverUrl: `/managed-collections/${id}/${coverName}`, mindUrl: null, compiledTargetIds: [], audio, access, createdAt: new Date().toISOString() });
+    await saveCollections([collection, ...collections]); response.status(201).json(adminCollection(collection));
+  } catch (error) { if (error.statusCode) return response.status(error.statusCode).json({ error: error.message }); next(error); }
+});
+app.post('/api/collections/:id/settings', upload.fields([{ name: 'cover', maxCount: 1 }, { name: 'customAudio', maxCount: 1 }]), async (request, response, next) => {
+  try {
+    const collections = await readCollections(); const existing = collections.find((item) => item.id === request.params.id);
+    if (!existing) return response.status(404).json({ error: 'کالکشن پیدا نشد.' });
+    const collectionPath = normalizePath(request.body.path);
+    if (!isValidPath(collectionPath)) return response.status(400).json({ error: 'Name کالکشن معتبر نیست.' });
+    if (collections.some((item) => item.id !== existing.id && item.path === collectionPath)) return response.status(409).json({ error: 'این Name کالکشن قبلاً استفاده شده است.' });
+    const targets = await readTargets(); const targetIds = parseTargetIds(request.body.targetIds);
+    if (!targetIds.length || targetIds.some((id) => !targets.some((target) => target.id === id))) return response.status(400).json({ error: 'حداقل یک تارگت معتبر انتخاب کنید.' });
+    const directory = path.join(collectionMediaRoot, existing.id); await mkdir(directory, { recursive: true });
+    let coverUrl = existing.coverUrl; const cover = request.files?.cover?.[0]; if (cover) { const filename = `cover${extensionFor(cover, '.jpg')}`; await writeFile(path.join(directory, filename), cover.buffer); coverUrl = `/managed-collections/${existing.id}/${filename}`; }
+    const audio = normalizeCollectionAudio({ ...existing.audio, source: request.body.audioSource, trigger: request.body.audioTrigger, multiPolicy: request.body.multiAudioPolicy, volume: request.body.audioVolume });
+    const customAudio = request.files?.customAudio?.[0]; if (customAudio) { const filename = `experience-audio${extensionFor(customAudio, '.mp3')}`; await writeFile(path.join(directory, filename), customAudio.buffer); audio.customUrl = `/managed-collections/${existing.id}/${filename}`; }
+    if (request.body.removeCustomAudio === 'true') audio.customUrl = null;
+    if (audio.source === 'custom' && !audio.customUrl) return response.status(400).json({ error: 'برای صدای ثابت، فایل صوتی آپلود کنید.' });
+    const access = await collectionAccessFromRequest(existing.access, request.body);
+    const membershipChanged = targetIds.length !== existing.targetIds.length || targetIds.some((id, index) => existing.targetIds[index] !== id);
+    const updated = normalizeCollection({ ...existing, name: request.body.name, path: collectionPath, targetIds, maxTrack: request.body.maxTrack, coverUrl, audio, access,
+      mindUrl: membershipChanged ? null : existing.mindUrl, compiledTargetIds: membershipChanged ? [] : existing.compiledTargetIds });
+    await saveCollections(collections.map((item) => item.id === existing.id ? updated : item)); response.json(adminCollection(updated));
+  } catch (error) { if (error.statusCode) return response.status(error.statusCode).json({ error: error.message }); next(error); }
+});
+app.post('/api/collections/:id/build', upload.single('mind'), async (request, response, next) => {
+  try {
+    const collections = await readCollections(); const existing = collections.find((item) => item.id === request.params.id);
+    if (!existing) return response.status(404).json({ error: 'کالکشن پیدا نشد.' });
+    if (!request.file) return response.status(400).json({ error: 'فایل Mind لازم است.' });
+    const compiledTargetIds = parseTargetIds(request.body.targetIds);
+    if (compiledTargetIds.length !== existing.targetIds.length || compiledTargetIds.some((id, index) => id !== existing.targetIds[index])) return response.status(409).json({ error: 'اعضای کالکشن تغییر کرده‌اند؛ صفحه را تازه کنید و دوباره Build بزنید.' });
+    const directory = path.join(collectionMediaRoot, existing.id); await mkdir(directory, { recursive: true }); await writeFile(path.join(directory, 'collection.mind'), request.file.buffer);
+    const updated = normalizeCollection({ ...existing, mindUrl: `/managed-collections/${existing.id}/collection.mind`, compiledTargetIds });
+    await saveCollections(collections.map((item) => item.id === existing.id ? updated : item)); response.json(adminCollection(updated));
+  } catch (error) { next(error); }
+});
+app.delete('/api/collections/:id/password', async (request, response, next) => {
+  try {
+    const collections = await readCollections(); const existing = collections.find((item) => item.id === request.params.id);
+    if (!existing) return response.status(404).json({ error: 'کالکشن پیدا نشد.' });
+    const updated = normalizeCollection({ ...existing, access: { passwordEnabled: false, passwordHash: null, userCanSetPassword: false } });
+    await saveCollections(collections.map((item) => item.id === existing.id ? updated : item)); response.json(adminCollection(updated));
+  } catch (error) { next(error); }
+});
+app.delete('/api/collections/:id', async (request, response, next) => {
+  try {
+    const collections = await readCollections(); const existing = collections.find((item) => item.id === request.params.id);
+    if (!existing) return response.status(404).json({ error: 'کالکشن پیدا نشد.' });
+    await saveCollections(collections.filter((item) => item.id !== existing.id)); await rm(path.join(collectionMediaRoot, existing.id), { recursive: true, force: true }); response.json({ ok: true });
+  } catch (error) { next(error); }
 });
 app.post('/api/targets', upload.fields([{ name: 'image', maxCount: 1 }, { name: 'video', maxCount: 1 }, { name: 'videoWebm', maxCount: 1 }, { name: 'videoMov', maxCount: 1 }, { name: 'mind', maxCount: 1 }]), async (request, response, next) => {
   try {
@@ -440,7 +623,12 @@ app.delete('/api/targets/:id', async (request, response, next) => {
     const targets = await readTargets(); const removed = targets.find((target) => target.id === request.params.id);
     if (!removed) return response.status(404).json({ error: 'تارگت پیدا نشد.' });
     const remaining = targets.filter((target) => target.id !== request.params.id); if (removed.active && remaining[0]) remaining[0].active = true;
-    await saveTargets(remaining); await rm(path.join(mediaRoot, request.params.id), { recursive: true, force: true }); response.json({ ok: true });
+    await saveTargets(remaining);
+    const collections = await readCollections();
+    await saveCollections(collections.map((collection) => collection.targetIds.includes(removed.id)
+      ? normalizeCollection({ ...collection, targetIds: collection.targetIds.filter((id) => id !== removed.id), mindUrl: null, compiledTargetIds: [] })
+      : collection));
+    await rm(path.join(mediaRoot, request.params.id), { recursive: true, force: true }); response.json({ ok: true });
   } catch (error) { next(error); }
 });
 
@@ -466,7 +654,7 @@ app.post('/api/admin/restore', backupUpload.single('backup'), async (request, re
     if (!existsSync(restoredManifest) || !Array.isArray(JSON.parse(await readFile(restoredManifest, 'utf8')))) return response.status(400).json({ error: 'targets.json معتبر در Backup پیدا نشد.' });
     await mkdir(backupsRoot, { recursive: true }); await execFile('tar', ['-czf', path.join(backupsRoot, `before-restore-${Date.now()}.tar.gz`), '-C', storageRoot, '.']);
     await rename(storageRoot, oldRoot); await rename(extractRoot, storageRoot); await rm(oldRoot, { recursive: true, force: true });
-    await Promise.all([mkdir(mediaRoot, { recursive: true }), mkdir(generalRoot, { recursive: true })]);
+    await Promise.all([mkdir(mediaRoot, { recursive: true }), mkdir(collectionMediaRoot, { recursive: true }), mkdir(generalRoot, { recursive: true })]);
     response.json({ ok: true, relogin: true });
   } catch (error) {
     if (existsSync(oldRoot) && !existsSync(storageRoot)) await rename(oldRoot, storageRoot).catch(() => undefined);

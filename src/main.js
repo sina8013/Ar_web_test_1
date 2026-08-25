@@ -23,8 +23,10 @@ let waitingAudio;
 let starting = false;
 const query = new URLSearchParams(window.location.search);
 const urlName = String(query.get('name') || '').trim().toLowerCase();
-const requestedName = urlName || String(localStorage.getItem('last-ar-name') || '').trim().toLowerCase();
-if (!urlName && requestedName && location.pathname === '/ar') history.replaceState(null, '', `/ar?name=${encodeURIComponent(requestedName)}`);
+const requestedCollection = String(query.get('collection') || '').trim().toLowerCase();
+const requestedName = requestedCollection ? '' : urlName || String(localStorage.getItem('last-ar-name') || '').trim().toLowerCase();
+const isCollection = Boolean(requestedCollection);
+if (!urlName && !isCollection && requestedName && location.pathname === '/ar') history.replaceState(null, '', `/ar?name=${encodeURIComponent(requestedName)}`);
 
 let deferredInstallPrompt;
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -166,12 +168,20 @@ const startExperience = async () => {
   setState('loading');
   // These calls remain inside the click gesture for Safari/iOS autoplay and permission rules.
   waitingAudio?.play().catch(() => undefined);
-  experience = new ARExperience({
-    container: elements.container, targetSrc: target.mindUrl, videoSrc: selectVideoUrl(target), videoMode: target.videoMode || 'simple',
-    chromaKey: target.chromaKey || '#00ff00', targetRatio: target.ratio, display: target.display, audio: target.audio,
-    onFound: () => setState('found'), onLost: () => setState('scanning'),
-    onError: (error) => { elements.errorText.textContent = friendlyCameraError(error); setState('error'); },
-  });
+  experience = isCollection
+    ? new ARExperience({
+      container: elements.container, targetSrc: target.mindUrl, maxTrack: target.maxTrack, audio: target.audio,
+      targets: target.targets.map((item) => ({ ...item, videoSrc: selectVideoUrl(item) })),
+      onFound: (_index, item) => { elements.statusText.textContent = item.name; setState('found'); },
+      onLost: (_index, _item, remaining) => setState(remaining ? 'found' : 'scanning'),
+      onError: (error) => { elements.errorText.textContent = friendlyCameraError(error); setState('error'); },
+    })
+    : new ARExperience({
+      container: elements.container, targetSrc: target.mindUrl, videoSrc: selectVideoUrl(target), videoMode: target.videoMode || 'simple',
+      chromaKey: target.chromaKey || '#00ff00', targetRatio: target.ratio, display: target.display, audio: target.audio,
+      onFound: () => setState('found'), onLost: () => setState('scanning'),
+      onError: (error) => { elements.errorText.textContent = friendlyCameraError(error); setState('error'); },
+    });
   experience.unlockMedia();
   try {
     const cameraStream = await prepareCamera();
@@ -190,16 +200,19 @@ const startExperience = async () => {
   } finally { starting = false; }
 };
 const loadTarget = async () => {
-  if (!requestedName) throw new Error('لینک کارت کامل نیست؛ آن را از QR یا پنل مدیریت باز کنید.');
+  if (isCollection) return requestJson(`/api/public/collection?collection=${encodeURIComponent(requestedCollection)}`);
+  if (!requestedName) throw new Error('لینک کارت یا کالکشن کامل نیست؛ آن را از QR یا پنل مدیریت باز کنید.');
   return requestJson(`/api/public/target?name=${encodeURIComponent(requestedName)}`);
 };
 const finishTargetLoad = async (loadedTarget) => {
   target = loadedTarget;
-  localStorage.setItem('last-ar-name', target.path);
-  ({ ARExperience } = await import('./ar/experience.js'));
-  elements.targetCover.src = target.imageUrl;
-  elements.targetCover.alt = `تصویر تارگت ${target.name}`;
-  waitingAudio = createWaitingAudio(target, settings);
+  if (isCollection) {
+    ({ CollectionARExperience: ARExperience } = await import('./ar/collection-experience.js'));
+    elements.targetCover.src = target.coverUrl; elements.targetCover.alt = `تصویر کالکشن ${target.name}`; waitingAudio = null;
+  } else {
+    localStorage.setItem('last-ar-name', target.path); ({ ARExperience } = await import('./ar/experience.js'));
+    elements.targetCover.src = target.imageUrl; elements.targetCover.alt = `تصویر تارگت ${target.name}`; waitingAudio = createWaitingAudio(target, settings);
+  }
   elements.start.disabled = false;
   elements.startLabel.textContent = 'شروع تجربه';
   showAnnouncement();
@@ -208,9 +221,10 @@ let passwordDialogMode = 'unlock';
 const showPasswordDialog = (mode) => {
   passwordDialogMode = mode;
   const claim = mode === 'claim';
-  elements.passwordEyebrow.textContent = claim ? 'اولین ورود به کارت' : 'کارت محافظت‌شده';
+  const resourceLabel = isCollection ? 'کالکشن' : 'کارت';
+  elements.passwordEyebrow.textContent = claim ? `اولین ورود به ${resourceLabel}` : `${resourceLabel} محافظت‌شده`;
   elements.passwordTitle.textContent = claim ? 'رمز دلخواهتان را بسازید' : 'ورود به تجربه';
-  elements.passwordDescription.textContent = claim ? 'این کارت هنوز رمز ندارد. رمز دلخواه خودتان را تعیین کنید؛ این کار فقط یک‌بار امکان‌پذیر است.' : 'برای بازکردن این کارت رمز آن را وارد کنید.';
+  elements.passwordDescription.textContent = claim ? `این ${resourceLabel} هنوز رمز ندارد. رمز دلخواه خودتان را تعیین کنید؛ این کار فقط یک‌بار امکان‌پذیر است.` : `برای بازکردن این ${resourceLabel} رمز آن را وارد کنید.`;
   elements.passwordInput.autocomplete = claim ? 'new-password' : 'current-password';
   elements.passwordInput.value = ''; elements.passwordConfirm.value = '';
   elements.passwordConfirm.hidden = !claim; elements.passwordConfirm.required = claim;
@@ -223,8 +237,10 @@ elements.passwordForm.addEventListener('submit', async (event) => {
   elements.passwordError.hidden = true;
   try {
     const claim = passwordDialogMode === 'claim';
-    if (claim && elements.passwordInput.value !== elements.passwordConfirm.value) throw new Error('تکرار رمز کارت یکسان نیست.');
-    await requestJson(claim ? '/api/public/target/claim-password' : '/api/public/target/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: requestedName, password: elements.passwordInput.value, passwordConfirm: elements.passwordConfirm.value }) });
+    if (claim && elements.passwordInput.value !== elements.passwordConfirm.value) throw new Error('تکرار رمز یکسان نیست.');
+    const endpointRoot = isCollection ? '/api/public/collection' : '/api/public/target';
+    const identity = isCollection ? { collection: requestedCollection } : { name: requestedName };
+    await requestJson(`${endpointRoot}/${claim ? 'claim-password' : 'unlock'}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...identity, password: elements.passwordInput.value, passwordConfirm: elements.passwordConfirm.value }) });
     elements.passwordDialog.close();
     await finishTargetLoad(await loadTarget());
   } catch (error) {
