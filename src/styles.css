@@ -490,16 +490,23 @@ h1 em {
 
 .ar-view.is-active { visibility: visible; }
 
-#ar-container,
-#ar-container > video,
-#ar-container > canvas {
-  position: absolute !important;
+#ar-container {
+  position: absolute;
   inset: 0;
-  width: 100% !important;
-  height: 100% !important;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
 }
 
-#ar-container > video { object-fit: cover; }
+/* MindAR owns the camera crop, offsets and renderer dimensions. Overriding
+   these with 100% breaks the correspondence with its projection matrix. */
+#ar-container > video,
+#ar-container > canvas {
+  position: absolute;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+}
 
 /* ----- Top bar ----- */
 .topbar {

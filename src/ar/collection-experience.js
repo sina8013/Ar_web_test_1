@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MindARThree } from 'mind-ar/dist/mindar-image-three.prod.js';
 import { shouldFadeIn } from './media-policy.js';
+import { observeARViewport } from './viewport-sync.js';
 
 const DEFAULT_DISPLAY = { opacity: 1, scale: 1.045, feather: 0.055, fadeEnabled: false, fadeDuration: 0.8 };
 const colorFromHex = (hex) => {
@@ -79,6 +80,7 @@ export class CollectionARExperience {
     });
     try {
       await this.mindar.start(); this.running = true;
+      this.stopViewportSync = observeARViewport(this.mindar);
       if (this.customAudio && this.audio.trigger === 'always') this.customAudio.play().catch(() => undefined);
       const render = (now) => { this.animationFrame = requestAnimationFrame(render); if (this.audio.source === 'video' && this.audio.multiPolicy === 'largest' && now - this.lastFocusCheck > 180) { this.lastFocusCheck = now; this.updateVideoFocus(camera); } renderer.render(scene, camera); };
       render(performance.now());
@@ -120,6 +122,7 @@ export class CollectionARExperience {
 
   stop() { if (this.mindar && this.running) this.mindar.stop(); this.dispose(); }
   dispose() {
+    this.stopViewportSync?.(); this.stopViewportSync = null;
     this.running = false; if (this.animationFrame) cancelAnimationFrame(this.animationFrame);
     this.states.forEach((state) => { if (state.fadeFrame) cancelAnimationFrame(state.fadeFrame); state.video.pause(); state.video.removeAttribute('src'); state.video.load(); });
     if (this.customAudio) { this.customAudio.pause(); this.customAudio.removeAttribute('src'); this.customAudio.load(); }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MindARThree } from 'mind-ar/dist/mindar-image-three.prod.js';
 import { shouldContinueVideoWhenLost, shouldFadeIn } from './media-policy.js';
+import { observeARViewport } from './viewport-sync.js';
 
 const DEFAULT_TARGET_RATIO = 1280 / 996;
 const DEFAULT_DISPLAY = { opacity: 1, scale: 1.045, feather: 0.055, fadeEnabled: false, fadeDuration: 0.8 };
@@ -150,6 +151,7 @@ export class ARExperience {
     try {
       await this.mindar.start();
       this.running = true;
+      this.stopViewportSync = observeARViewport(this.mindar);
       const render = () => {
         this.animationFrame = requestAnimationFrame(render);
         renderer.render(scene, camera);
@@ -205,6 +207,8 @@ export class ARExperience {
   }
 
   dispose() {
+    this.stopViewportSync?.();
+    this.stopViewportSync = null;
     this.running = false;
     if (this.animationFrame) cancelAnimationFrame(this.animationFrame);
     if (this.fadeFrame) cancelAnimationFrame(this.fadeFrame);

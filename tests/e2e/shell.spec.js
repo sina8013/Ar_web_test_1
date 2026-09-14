@@ -1,5 +1,29 @@
 import { expect, test } from '@playwright/test';
 
+test('preserves MindAR camera crop inside an offset embedded viewport', async ({ page }) => {
+  await page.goto('/ar?name=missing');
+  const result = await page.evaluate(() => {
+    const view = document.querySelector('#ar-view');
+    view.style.cssText = 'position:absolute;inset:auto;left:23px;top:61px;width:300px;height:410px';
+    const container = document.querySelector('#ar-container');
+    const width = 410 * 16 / 9;
+    const video = document.createElement('video');
+    video.style.cssText = `top:0;left:${-(width - 300) / 2}px;width:${width}px;height:410px`;
+    const canvas = document.createElement('canvas');
+    canvas.style.cssText = 'top:0;left:0;width:300px;height:410px';
+    container.append(video, canvas);
+    const v = video.getBoundingClientRect();
+    const c = canvas.getBoundingClientRect();
+    return { videoWidth: v.width, videoHeight: v.height, cameraCenter: v.x + v.width / 2, canvasCenter: c.x + c.width / 2, canvasTop: c.top, canvasHeight: c.height, overflow: getComputedStyle(container).overflow };
+  });
+  expect(result.videoWidth).toBeCloseTo(410 * 16 / 9, 1);
+  expect(result.videoHeight).toBe(410);
+  expect(result.cameraCenter).toBeCloseTo(result.canvasCenter, 1);
+  expect(result.canvasTop).toBe(61);
+  expect(result.canvasHeight).toBe(410);
+  expect(result.overflow).toBe('hidden');
+});
+
 const openFirstCard = async (page, request) => {
   const targets = await (await request.get('/api/targets')).json();
   const target = targets.find((item) => item.path);
