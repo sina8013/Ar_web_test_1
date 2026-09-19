@@ -53,6 +53,8 @@ npm run dev:https
 
 ## نصب روی سرور و PM2
 
+راهنمای کامل نصب دستی روی سرور جدید، HTTPS، PM2 دائمی، انتقال دیتا و عیب‌یابی: [راهنمای نصب دستی](deploy/MANUAL_SETUP_FA.md).
+
 روی Ubuntu/Debian بعد از clone کردن مخزن اجرا کنید:
 
 ```bash
